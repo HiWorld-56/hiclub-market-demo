@@ -1,6 +1,6 @@
 # HiClub 商品交易闭环 Demo
 
-候选版 0.1.0-dev8。两个第三方系统：终端零售店（含承销渠道服务端）、供应链后台/标准回调。
+版本以页面、health与Git tag为准。两个第三方系统：终端零售店（含承销渠道服务端）、供应链后台/标准回调。
 独立仓库：`gitea@git.hi.lan:HiWorld-56/hiclub-market-demo.git`。
 
 ## 开发入口

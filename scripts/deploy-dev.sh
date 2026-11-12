@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-tag="${1:?需要明确开发tag}"
-[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-dev[0-9]+$ ]] || { echo '只允许开发tag'; exit 1; }
+tag="${1:?需要明确版本tag}"
+[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-dev[0-9]+)?$ ]] || { echo '开发验证只接受明确的版本tag'; exit 1; }
 ssh -o BatchMode=yes lo@192.168.1.65 bash -s -- "$tag" <<'REMOTE'
 set -euo pipefail
 tag="$1"

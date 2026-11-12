@@ -11,6 +11,7 @@ const dest=path.join(root,'connection-acceptance');fs.mkdirSync(dest,{recursive:
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,ignoreDefaultArgs:['--hide-scrollbars']});
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[],proof=[];
  page.on('pageerror',e=>errors.push(e.message));
+ page.on('framenavigated',f=>{if(new URL(f.url()).searchParams.has('apiKey'))errors.push('敏感设置被原生表单提交到URL')});
  async function settings(){
   await page.locator('#connection-form,[data-action=settings]').first().waitFor();
   if(await page.getByRole('button',{name:'连接设置',exact:true}).count())await page.getByRole('button',{name:'连接设置',exact:true}).click();
@@ -18,22 +19,26 @@ const dest=path.join(root,'connection-acceptance');fs.mkdirSync(dest,{recursive:
  }
 
  for(const [role,url,op] of [['retail','retail',cfg.retail],...Object.entries(cfg.suppliers).map(([k,v])=>['supplier:'+k,'supplier/'+k,v])]){
+  console.log('VERIFY ROLE',role);
   await page.goto(cfg.publicUrl+'/'+url);await page.locator('#login-form').waitFor();
   await page.locator('[name=username]').fill(op.username);await page.locator('[name=password]').fill(op.password);
-  await page.getByRole('button',{name:'登录',exact:true}).click();await page.locator('#login-form').waitFor({state:'detached'});
+  await page.getByRole('button',{name:'登录',exact:true}).click();await page.locator('#login-form').waitFor({state:'detached'});console.log('LOGIN accepted',role);
   await settings();
+  console.log('SETTINGS opened',role);
   const key=page.locator('#connection-key'),select=page.locator('#connection-stall');
   if(await key.inputValue()!=='')throw Error('保存密钥回显');
   if(await key.getAttribute('type')!=='password')throw Error('输入未遮罩');
   const endpoint='/api/'+(role==='retail'?'retail':'supplier/'+role.split(':')[1]);
   if(profile==='dev'){
-   await key.fill(op.apiKey);await page.getByRole('button',{name:'验证并加载我的机器人',exact:true}).click();
-   await select.locator('option[value="'+op.stall+'"]').waitFor();
+   await key.fill(op.apiKey);await key.press('Enter');await page.waitForTimeout(200);if(new URL(page.url()).searchParams.has('apiKey'))throw Error('Enter将密钥提交到URL');await page.getByRole('button',{name:'验证并加载我的机器人',exact:true}).click();
+   await select.locator('option[value="'+op.stall+'"]').waitFor({state:'attached'});
    const ids=await select.locator('option').evaluateAll(xs=>xs.map(x=>x.value).filter(Boolean));
+   console.log('OWNED robots loaded',role,ids.length);
    if(!ids.length||!ids.includes(op.stall))throw Error('缺少本人的实际机器人');
    await select.selectOption(op.stall);await page.getByRole('button',{name:'保存配置',exact:true}).click();
    await page.locator('#connection-form').waitFor({state:'detached'});
    const view=await page.evaluate(async endpoint=>{const r=await fetch('/demo'+endpoint+'/connection');return r.json()},endpoint);
+   console.log('SAVE accepted',role);
    if(!view.configured||view.stall.did!==op.stall||view.stall.type!=='robot'||!view.stall.update)throw Error('真实连接未正确保存');
    if(JSON.stringify(view).includes(op.apiKey))throw Error('API回显密钥');
    const forged=await page.evaluate(async({endpoint,key})=>{const r=await fetch('/demo'+endpoint+'/connection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({apiKey:key,stall:'zUnownedControlledProbeRobot'})});return r.status},{endpoint,key:op.apiKey});
@@ -41,7 +46,7 @@ const dest=path.join(root,'connection-acceptance');fs.mkdirSync(dest,{recursive:
    await page.getByRole('button',{name:'连接设置',exact:true}).click();await page.locator('#connection-form').waitFor();
    if(await key.inputValue()!=='')throw Error('再次打开回显密钥');
    // Blank input reuses the saved server-side key, rather than exposing it to this browser.
-   await page.getByRole('button',{name:'验证并加载我的机器人',exact:true}).click();await select.locator('option[value="'+op.stall+'"]').waitFor();
+   await page.getByRole('button',{name:'验证并加载我的机器人',exact:true}).click();await select.locator('option[value="'+op.stall+'"]').waitFor({state:'attached'});
    proof.push({role,configured:true,stall:view.stall,ownedDirectory:true,forgedStallRejected:true,blankKeyRetained:true,secretNeverReturned:true});
   }else{
    const view=await page.evaluate(async endpoint=>{const r=await fetch('/demo'+endpoint+'/connection');return r.json()},endpoint);

@@ -9,7 +9,7 @@ const money=c=>'¥'+(Number(c)/100).toFixed(2);
 const help=t=>'<span class="help" title="'+esc(t)+'" tabindex="0">!</span>';
 const badge=(text,cl='')=>'<span class="badge '+cl+'">'+esc(text)+'</span>';
 const image=(url,cls='')=>'<img class="'+cls+'" alt="" src="'+esc(/^https:\/\//.test(url||'')||String(url).startsWith('/demo/')?url:'/demo/images/digital.svg')+'" loading="lazy">';
-const action=(a,label,id='',cl='')=>'<button '+(cl==='disabled'?'disabled ':'')+'class="'+cl+'" data-action="'+a+'" data-id="'+esc(id)+'">'+label+'</button>';
+const action=(a,label,id='',cl='')=>'<button type="button" '+(cl==='disabled'?'disabled ':'')+'class="'+cl+'" data-action="'+a+'" data-id="'+esc(id)+'">'+label+'</button>';
 const labels={APPROVAL:'待确认采购',PAYMENT:'代币付款处理中',FULFILLMENT:'供应链待交付',COMPLETE:'已完成',CANCELLED:'已取消',REVIEW:'待核查',REFUND_REQUESTED:'待供货方退款',REFUND_PAYMENT:'代币退款处理中',REFUNDED:'已退代币',PENDING:'等待接单',ACCEPTED:'已接单',SHIPPED:'已模拟发货',FAILED:'交付失败'};
 const short=s=>String(s||'').replace(/^PRODUCT_PURCHASE_STATUS_|^PRODUCT_FULFILLMENT_STATUS_|^SETTLEMENT_PAYMENT_STATUS_/,'');
 const label=s=>labels[short(s)]||short(s)||'尚未提交';
@@ -55,7 +55,7 @@ function renderConnection(){
  connectionRobots=connection?.stall?[connection.stall]:[];
  const options=connectionRobots.length?connectionOptions(connectionRobots,current):'<option value="'+esc(current)+'">'+(current?esc(current):'先验证用户API Key')+'</option>';
  shell(heading('连接设置'+help('使用本人HiClub用户API Key，机器人只从本人名下选择。不会保存到浏览器；已保存的密钥不会回显。'),(connection?.configured?action('back-business','返回经营'):'')+action('logout','退出登录'))+
- '<div class="panel"><form id="connection-form"><div class="field"><label for="connection-key">HiClub 用户 API Key '+help('在HiClub左侧“API Key 管理”创建本人凭据。留空可继续使用已配置的密钥。')+'</label><input id="connection-key" name="apiKey" type="password" autocomplete="new-password" spellcheck="false" '+(connection?.keyConfigured?'placeholder="已配置，留空保持原密钥"':'required placeholder="粘贴本人用户API Key"')+'></div><div class="actions">'+action('load-robots','验证并加载我的机器人')+'<a target="_blank" rel="noopener" href="'+(window.demoEnvironment==='生产演示'?'https://hiclub.mados.net':'https://hiclub.hi.lan')+'">打开 HiClub ↗</a></div><div class="field"><label for="connection-stall">'+(provider?'供货机器人 c':'承销机器人 b')+'</label><select id="connection-stall" name="stall" required>'+options+'</select></div><div class="actions">'+action('more-robots','加载更多机器人','','disabled')+'</div><div id="connection-error" class="problem" role="status"></div><div class="actions">'+action('save-connection','保存配置','','primary')+badge(connection?.configured?'已配置':'待配置',connection?.configured?'good':'warn')+'</div></form></div>')
+ '<div class="panel"><form id="connection-form" method="post"><div class="field"><label for="connection-key">HiClub 用户 API Key '+help('在HiClub左侧“API Key 管理”创建本人凭据。留空可继续使用已配置的密钥。')+'</label><input id="connection-key" name="apiKey" type="password" autocomplete="new-password" spellcheck="false" '+(connection?.keyConfigured?'placeholder="已配置，留空保持原密钥"':'required placeholder="粘贴本人用户API Key"')+'></div><div class="actions">'+action('load-robots','验证并加载我的机器人')+'<a target="_blank" rel="noopener" href="'+(window.demoEnvironment==='生产演示'?'https://hiclub.mados.net':'https://hiclub.hi.lan')+'">打开 HiClub ↗</a></div><div class="field"><label for="connection-stall">'+(provider?'供货机器人 c':'承销机器人 b')+'</label><select id="connection-stall" name="stall" required>'+options+'</select></div><div class="actions">'+action('more-robots','加载更多机器人','','disabled')+'</div><div id="connection-error" class="problem" role="status"></div><div class="actions">'+action('save-connection','保存配置','','primary')+badge(connection?.configured?'已配置':'待配置',connection?.configured?'good':'warn')+'</div></form></div>')
 }
 async function connectionAction(a){
  if(a==='settings'){tab='settings';await refresh();return true}
@@ -183,6 +183,7 @@ document.addEventListener('click',async e=>{
  if(!dlg.open&&!['close','detail','buy','upload','batch','restock','edit-detail','price','join','load-robots','more-robots'].includes(b.dataset.action))await refresh();
 });
 document.addEventListener('submit',async e=>{
+ if(e.target.id==='connection-form'){e.preventDefault();return}
  if(e.target.id!=='login-form')return;e.preventDefault();
  const f=new FormData(e.target);
  try{await api('/login',{role,username:f.get('username'),password:f.get('password')});await refresh()}catch(err){const el=document.querySelector('#login-error');el.hidden=false;el.textContent=err.message}

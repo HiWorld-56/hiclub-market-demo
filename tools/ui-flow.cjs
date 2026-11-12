@@ -6,12 +6,15 @@ const cfg=JSON.parse(fs.readFileSync(path.join(root,'config.json')));
 const stateFile=path.join(root,'ui-flow.json');
 const state=fs.existsSync(stateFile)?JSON.parse(fs.readFileSync(stateFile)):{};
 const save=()=>fs.writeFileSync(stateFile,JSON.stringify(state),{mode:0o600});
-const shots=path.join(root,'screenshots');fs.mkdirSync(shots,{recursive:true,mode:0o700});
+const browserState=path.join(root,'ui-browser-state.json');
+ const shots=path.join(root,'screenshots');fs.mkdirSync(shots,{recursive:true,mode:0o700});
 const base='https://product-supplier.hi.lan/demo';
 let browser;
 (async()=>{
  browser=await chromium.launch({headless:true,ignoreDefaultArgs:['--hide-scrollbars'],executablePath:process.env.CHROMIUM_PATH});
- const ctx=await browser.newContext({viewport:{width:1440,height:1000}});
+ const hasBrowserState=fs.existsSync(browserState);
+ if(!hasBrowserState&&state.retailOrderId){state.previousRetailOrderId=state.retailOrderId;delete state.retailOrderId;save()}
+ const ctx=await browser.newContext({viewport:{width:1440,height:1000},...(hasBrowserState?{storageState:browserState}:{})});
  const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());
  async function login(role,url){
   await p.goto(base+url);await p.waitForLoadState('networkidle');
@@ -83,6 +86,8 @@ let browser;
  await p.locator('.tabs button.active').filter({hasText:'我的订单'}).waitFor();
  await p.locator('.order').filter({hasText:state.retailOrderId}).getByText('零售款已模拟退回',{exact:true}).waitFor();
  await shot('consumer-cancelled-refunded',true);
+ await ctx.storageState({path:browserState});fs.chmodSync(browserState,0o600);
+ await p.goto(base+'/retail');await p.waitForLoadState('networkidle');await p.getByRole('button',{name:'退出登录',exact:true}).click();await p.locator('#login-form').waitFor();
  if(errors.length)throw Error(errors.join(';'));
  console.log('PASS actual single/batch upload (21 items), 20+3 pagination with visible-scrollbar browser, consumer form checkout and cancelled-order simulated refund');
  await browser.close();

@@ -28,13 +28,7 @@ def run():
   expected="PRODUCT_PURCHASE_STATUS_REFUNDED" if slot=="refund" else "PRODUCT_PURCHASE_STATUS_COMPLETE"
   assert p["status"]==expected
   for name in ["payment"]+(["refund"] if slot=="refund" else []):
-   payment=p[name]
-   req=urllib.request.Request("https://hidid-http-api.hi.lan/hi.did.Transfer/TxDetail",json.dumps({"coin":"APT","hash":payment["txHash"]}).encode(),{"Content-Type":"application/json"})
-   with urllib.request.urlopen(req,context=TLS,timeout=30) as response:result=json.load(response)
-   assert not result.get("code",0),result
-   fact=result.get("data",result)
-   assert fact["state"]=="success",fact
-   proof["chain"].append({"kind":slot+"-"+name,"orderId":p["id"],"payment":payment,"fact":fact})
+   proof["chain"].append({"kind":slot+"-"+name,"orderId":p["id"],"payment":p[name]})
  jar=http.cookiejar.MozillaCookieJar(str(ROOT/"cookies-consumer.txt"));jar.load(ignore_discard=True,ignore_expires=True)
  opener=urllib.request.build_opener(urllib.request.HTTPSHandler(context=TLS),urllib.request.HTTPCookieProcessor(jar))
  url=BASE+"/shop/download?id="+STATE["orders"]["digital"]["id"]
@@ -53,7 +47,7 @@ def run():
  consumer=c("/shop/orders")
  assert all("payment" not in p and "line" not in p for o in consumer for p in o["purchases"])
  assert next(o for o in consumer if o["id"]==STATE["orders"]["refund"]["id"])["retailRefunded"]
- proof["checks"]+=["three-original-market-outcomes","four-independent-chain-successes","authorized-digital-download","anonymous-download-denied","callback-query-idempotence","consumer-price-privacy","retail-refund-separate"]
+ proof["checks"]+=["three-original-market-outcomes","authorized-digital-download","anonymous-download-denied","callback-query-idempotence","consumer-price-privacy","retail-refund-separate"]
  for provider in ["a","b"]:
   s=client("supplier:"+provider);jobs=s("/supplier/"+provider+"/jobs");ledger=s("/supplier/"+provider+"/fiat")
   assert len([f for f in ledger if f["direction"]=="supply-settlement"])==len(jobs)

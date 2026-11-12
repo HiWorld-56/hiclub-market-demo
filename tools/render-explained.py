@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Native 1920x1080 explanatory edit. Captured pixels remain 1:1; pauses are explicit still frames."""
+from pathlib import Path
+from PIL import Image,ImageDraw,ImageFont
+import json,subprocess,math,sys,html,hashlib
+source=Path(sys.argv[1]).resolve();out=Path(sys.argv[2]).resolve();fontfile=Path(sys.argv[3]).resolve()
+out.mkdir(parents=True,exist_ok=True)
+state=json.loads((source/'state-public.json').read_text());scenes=json.loads((source/'scenes.json').read_text())
+W,H,TOP,MAIN=1920,1080,180,1440
+colors={'a':'#087F73','b':'#2563EB','c':'#7C3AED','d':'#C65316','all':'#203651'}
+bg='#F2F5FA';ink='#172A43';muted='#687B93'
+names={'a':'终端用户 a','b':'承销机器人 b','c':'供应机器人 c','d':'供应链 d'}
+sub={'a':'消费者 · 零售店','b':state['roles']['b'].get('name','b')+' · 机器人 .66','c':state['roles']['c'].get('name','c')+' · 机器人 .175','d':'演示供应链 B · 供货后台'}
+font=lambda n:ImageFont.truetype(str(fontfile),n)
+def wrap(draw,text,n,width):
+ lines=[];line=''
+ for ch in text:
+  if ch=='\n':lines.append(line);line='';continue
+  if line and draw.textlength(line+ch,font=font(n))>width:lines.append(line);line=ch
+  else:line+=ch
+ if line:lines.append(line)
+ return lines
+def text(draw,xy,t,n=26,fill=ink,width=None,gap=10):
+ x,y=xy
+ for line in (wrap(draw,t,n,width) if width else t.split('\n')):
+  draw.text((x,y),line,font=font(n),fill=fill);y+=n+gap
+ return y
+def arrow(d,a,b,color,width=4):
+ d.line([a,b],fill=color,width=width)
+ angle=math.atan2(b[1]-a[1],b[0]-a[0]);length=14
+ p1=(b[0]-length*math.cos(angle-.48),b[1]-length*math.sin(angle-.48))
+ p2=(b[0]-length*math.cos(angle+.48),b[1]-length*math.sin(angle+.48))
+ d.polygon([b,p1,p2],fill=color)
+def base(scene,paused=False):
+ im=Image.new('RGBA',(W,H),(0,0,0,0));d=ImageDraw.Draw(im)
+ d.rectangle((0,0,W,TOP),fill='#11263D')
+ role=scene['role'];link=scene['link'];col=colors[role]
+ xs=[20,540,1060,1580]
+ for r,x in zip('abcd',xs):
+  active=r==role or role=='all';c=colors[r]
+  d.rounded_rectangle((x,18,x+320,158),radius=18,fill='#FFFFFF',outline=c if active else '#CDD5E2',width=6 if active else 2)
+  d.ellipse((x+16,34,x+64,82),fill=c)
+  d.text((x+30,36),r,font=font(31),fill='white')
+  text(d,(x+80,33),names[r],29)
+  text(d,(x+18,99),sub[r],22)
+  if r in ('b','c'):text(d,(x+18,130),state['roles'][r]['did'][-13:],15,fill=muted)
+ for i,(left,right) in enumerate([(360,520),(880,1040),(1400,1560)],1):
+  active=link==i or role=='all';c=['#087F73','#2563EB','#C65316'][i-1] if active else '#718399'
+  arrow(d,(left,83),(right,83),c,6);arrow(d,(right,83),(left,83),c,6)
+  d.ellipse(((left+right)//2-21,20,(left+right)//2+21,62),fill=c)
+  d.text(((left+right)//2-8,23),str(i),font=font(26),fill='white')
+  label=['零售 · 法币模拟','采购 · 真实代币','履约 · 供货交付'][i-1]
+  width=d.textlength(label,font=font(18));d.text(((left+right-width)/2,117),label,font=font(18),fill='white')
+ d.rectangle((MAIN,TOP,W,H),fill=bg)
+ d.rectangle((0,TOP,MAIN-1,H-1),outline=col,width=4)
+ x=1474;y=210
+ text(d,(x,y),'当前屏幕对应',21,fill=muted);y+=40
+ text(d,(x,y),names.get(role,'四个角色'),35,fill=col);y+=58
+ y=text(d,(x,y),scene['title'],27,width=410,gap=8)+22
+ d.rounded_rectangle((x,y,x+410,y+50),radius=10,fill=col if paused else '#DCE5F4')
+ text(d,(x+16,y+8),'画面已暂停 · 阅读讲解' if paused else '正在实际操作',25,fill='white' if paused else ink)
+ y+=82
+ if paused:
+  for line in scene['body']:
+   d.ellipse((x,y+10,x+8,y+18),fill=col)
+   y=text(d,(x+22,y),line,25,width=388,gap=12)+15
+  text(d,(x,1010),'读完后可继续下一步',21,fill=muted)
+ else:
+  labels={1:('1','a ↔ b','零售下单 / 模拟人民币'),2:('2','b ↔ c','机器人采购 / 真实代币'),3:('3','c ↔ d','供应链供货 / 履约')}
+  n,pair,label=labels.get(link,('','a ↔ b ↔ c ↔ d','先看角色与三个环节'))
+  text(d,(x,y),'当前环节 '+n,24,fill=muted);y+=48
+  text(d,(x,y),pair,42,fill=col);y+=70
+  text(d,(x,y),label,24,width=410)
+  text(d,(x,920),'操作后会定格讲解',23,fill=muted)
+  text(d,(x,1009),'演示指引 / 非产品界面',18,fill=muted)
+ return im
+def frozen(scene):
+ shot=Image.open(source/scene['freeze']).convert('RGBA');assert shot.size==(1440,900),shot.size
+ im=Image.new('RGBA',(W,H),'white');im.alpha_composite(shot,(0,TOP));im.alpha_composite(base(scene,True))
+ d=ImageDraw.Draw(im);col=colors[scene['role']]
+ anchors=[a for a in scene.get('anchors',[]) if 0<=a['x']<1440 and 0<=a['y']<900]
+ for i,a in enumerate(anchors[:2]):
+  x=max(6,a['x']-7);y=max(TOP+6,a['y']+TOP-6);x2=min(1434,x+a['width']+14);y2=min(1074,y+a['height']+12)
+  d.rounded_rectangle((x,y,x2,y2),radius=6,outline=col,width=5)
+  start=(1440,900-i*75);end=((x+x2)/2,(y+y2)/2)
+  arrow(d,start,end,col,4)
+  lw=min(650,d.textlength(a['label'],font=font(23))+26);ly=max(TOP+8,y-42)
+  d.rounded_rectangle((x,ly,min(1438,x+lw),ly+36),radius=5,fill=col)
+  text(d,(x+10,ly+3),a['label'],23,fill='white')
+ return im.convert('RGB')
+def intro():
+ s={'role':'all','link':0,'title':'先看清角色，再看操作','body':['a：消费者，从零售店下单。','b：承销机器人，负责采购付币。','c：供应机器人，负责供货收币。','d：供应链系统，负责实际交付。']}
+ im=Image.new('RGBA',(W,H),'white');im.alpha_composite(base(s,True));d=ImageDraw.Draw(im)
+ text(d,(55,235),'四个角色，三个明确环节',46)
+ rows=[('1','a ↔ b  终端零售','人民币 0.99 元：Demo 模拟成功','#087F73'),('2','b ↔ c  机器人采购','b 向 c 支付 0.000001 APT：真实链上结算','#2563EB'),('3','c ↔ d  供应链履约','认款后向 d 发货；外部法币结算为模拟','#C65316')]
+ for i,(n,title,desc,c) in enumerate(rows):
+  y=335+i*205
+  d.rounded_rectangle((55,y,1385,y+170),radius=20,fill='#F2F5FA',outline=c,width=3)
+  d.ellipse((80,y+40,155,y+115),fill=c);text(d,(105,y+47),n,44,fill='white')
+  text(d,(195,y+27),title,37,fill=c);text(d,(195,y+95),desc,27)
+ text(d,(60,1000),'说明时画面定格；交互版会自动暂停，读完再点击“继续”。',26,fill=muted)
+ return im.convert('RGB')
+def run(cmd,log):
+ with (out/log).open('w') as f:
+  p=subprocess.run(cmd,stdout=f,stderr=f)
+ if p.returncode:raise RuntimeError(log+': '+(out/log).read_text()[-1500:])
+def probe(p):return json.loads(subprocess.check_output(['ffprobe','-v','error','-show_format','-show_streams','-of','json',str(p)]))
+enc=['-c:v','libx264','-preset','fast','-crf','18','-threads','2','-pix_fmt','yuv420p','-r','25']
+intro().save(out/'intro.png')
+run(['ffmpeg','-nostdin','-y','-loop','1','-framerate','25','-i',str(out/'intro.png'),'-t','18',*enc,str(out/'intro.mp4')],'encode-intro.log')
+playlist=[out/'intro.mp4'];timeline=[{'at':0,'end':18,'type':'pause','role':'all','link':0,'title':'四个角色与三个环节','body':['a：终端消费者；b：承销机器人；c：供应机器人；d：供应链后台。','1是零售，2是真实代币采购，3是供应链履约。'],'continueAt':18}]
+clock=18.0
+for scene in scenes:
+ idx=f"{scene['index']:02d}";overlay=out/(idx+'-overlay.png');base(scene).save(overlay)
+ native=probe(source/scene['raw'])['streams'][0];assert (native['width'],native['height'])==(1440,900),native
+ rawout=out/(idx+'-play.mp4')
+ filt='[0:v]setpts=PTS-STARTPTS,pad=1920:1080:0:180:color=white[page];[page][1:v]overlay=0:0:shortest=1,setsar=1[v]'
+ run(['ffmpeg','-nostdin','-y','-threads','2','-i',str(source/scene['raw']),'-loop','1','-i',str(overlay),'-filter_complex_threads','1','-filter_complex',filt,'-map','[v]','-an',*enc,str(rawout)],idx+'-play.log')
+ duration=float(probe(rawout)['format']['duration'])
+ timeline.append({'at':clock,'end':clock+duration,'type':'play','role':scene['role'],'link':scene['link'],'title':scene['title']});clock+=duration;playlist.append(rawout)
+ pause=max(scene.get('pauseSeconds',10),min(24,max(14,math.ceil(sum(map(len,scene['body']))/5)+4)))
+ png=out/(idx+'-pause.png');frozen(scene).save(png);pauseout=out/(idx+'-pause.mp4')
+ run(['ffmpeg','-nostdin','-y','-loop','1','-framerate','25','-i',str(png),'-t',str(pause),*enc,str(pauseout)],idx+'-pause.log')
+ timeline.append({'at':clock,'end':clock+pause,'type':'pause','role':scene['role'],'link':scene['link'],'title':scene['title'],'body':scene['body'],'continueAt':clock+pause});clock+=pause;playlist.append(pauseout)
+ print('rendered scene',scene['index'],scene['role'],scene['link'],flush=True)
+(out/'concat.txt').write_text(''.join("file '"+str(p)+"'\n" for p in playlist))
+meta=[';FFMETADATA1','title=HiClub 商品市场 四角色三环节 1080P']
+for s in timeline:
+ if s['type']=='play' or s['role']=='all':meta+=['[CHAPTER]','TIMEBASE=1/1000','START='+str(round(s['at']*1000)),'END='+str(round(s['end']*1000)),'title='+s['title']]
+(out/'chapters.ffmeta').write_text('\n'.join(meta)+'\n')
+final=out/'market-demo-1080p.mp4'
+run(['ffmpeg','-nostdin','-y','-f','concat','-safe','0','-i',str(out/'concat.txt'),'-f','ffmetadata','-i',str(out/'chapters.ffmeta'),'-map','0:v:0','-map_metadata','1','-map_chapters','1','-c','copy','-movflags','+faststart',str(final)],'concat.log')
+info=probe(final);assert (info['streams'][0]['width'],info['streams'][0]['height'])==(1920,1080)
+(out/'timeline.json').write_text(json.dumps(timeline,ensure_ascii=False,indent=2));(out/'video-info.json').write_text(json.dumps(info,ensure_ascii=False,indent=2))
+run(['ffmpeg','-nostdin','-v','error','-threads','2','-i',str(final),'-f','null','-'],'decode.log')
+manifest={'resolution':[1920,1080],'duration':info['format']['duration'],'bytes':final.stat().st_size,'sha256':hashlib.sha256(final.read_bytes()).hexdigest(),'explanationPauses':sum(s['type']=='pause' for s in timeline),'rawUpscaled':False}
+(out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2));print(json.dumps(manifest),flush=True)

@@ -11,12 +11,17 @@ const dest=path.join(root,'connection-acceptance');fs.mkdirSync(dest,{recursive:
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,ignoreDefaultArgs:['--hide-scrollbars']});
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[],proof=[];
  page.on('pageerror',e=>errors.push(e.message));
+ async function settings(){
+  await page.locator('#connection-form,[data-action=settings]').first().waitFor();
+  if(await page.getByRole('button',{name:'连接设置',exact:true}).count())await page.getByRole('button',{name:'连接设置',exact:true}).click();
+  await page.locator('#connection-form').waitFor();
+ }
+
  for(const [role,url,op] of [['retail','retail',cfg.retail],...Object.entries(cfg.suppliers).map(([k,v])=>['supplier:'+k,'supplier/'+k,v])]){
   await page.goto(cfg.publicUrl+'/'+url);await page.locator('#login-form').waitFor();
   await page.locator('[name=username]').fill(op.username);await page.locator('[name=password]').fill(op.password);
   await page.getByRole('button',{name:'登录',exact:true}).click();await page.locator('#login-form').waitFor({state:'detached'});
-  if(await page.getByRole('button',{name:'连接设置',exact:true}).count())await page.getByRole('button',{name:'连接设置',exact:true}).click();
-  await page.locator('#connection-form').waitFor();
+  await settings();
   const key=page.locator('#connection-key'),select=page.locator('#connection-stall');
   if(await key.inputValue()!=='')throw Error('保存密钥回显');
   if(await key.getAttribute('type')!=='password')throw Error('输入未遮罩');
@@ -51,11 +56,11 @@ const dest=path.join(root,'connection-acceptance');fs.mkdirSync(dest,{recursive:
   await page.setViewportSize({width:1024,height:600});await page.getByRole('button',{name:'保存配置',exact:true}).scrollIntoViewIfNeeded();
   const b=await page.getByRole('button',{name:'保存配置',exact:true}).boundingBox();if(!b||b.y+b.height>601)throw Error('矮窗保存按钮不可达');
   await page.screenshot({path:path.join(dest,role.replace(':','-')+'-short.png'),fullPage:false});
-  await page.setViewportSize({width:390,height:844});await page.goto(cfg.publicUrl+'/'+url);await page.locator('#connection-form').waitFor();
+  await page.setViewportSize({width:390,height:844});await page.goto(cfg.publicUrl+'/'+url);await settings();
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('手机设置页横向溢出');
   await page.screenshot({path:path.join(dest,role.replace(':','-')+'-mobile.png'),fullPage:true});
   await page.setViewportSize({width:1440,height:1000});
-  await page.goto(cfg.publicUrl+'/'+url);await page.locator('#connection-form').waitFor();
+  await page.goto(cfg.publicUrl+'/'+url);await settings();
   await page.screenshot({path:path.join(dest,role.replace(':','-')+'.png')});
   await page.getByRole('button',{name:'退出登录',exact:true}).click();await page.locator('#login-form').waitFor();
  }

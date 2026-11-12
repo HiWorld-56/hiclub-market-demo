@@ -135,7 +135,11 @@ run(['ffmpeg','-nostdin','-y','-f','concat','-safe','0','-i',str(out/'concat.txt
 info=probe(final);assert (info['streams'][0]['width'],info['streams'][0]['height'])==(1920,1080)
 (out/'timeline.json').write_text(json.dumps(timeline,ensure_ascii=False,indent=2));(out/'video-info.json').write_text(json.dumps(info,ensure_ascii=False,indent=2))
 run(['ffmpeg','-nostdin','-v','error','-threads','2','-i',str(final),'-f','null','-'],'decode.log')
+webm=out/'market-demo-1080p.webm'
+run(['ffmpeg','-nostdin','-y','-i',str(final),'-an','-c:v','libvpx-vp9','-deadline','realtime','-cpu-used','8','-row-mt','1','-threads','4','-crf','30','-b:v','0',str(webm)],'webm.log')
+run(['ffmpeg','-nostdin','-v','error','-threads','2','-i',str(webm),'-f','null','-'],'webm-decode.log')
 manifest={'resolution':[1920,1080],'duration':info['format']['duration'],'bytes':final.stat().st_size,'sha256':hashlib.sha256(final.read_bytes()).hexdigest(),'explanationPauses':sum(s['type']=='pause' for s in timeline),'rawUpscaled':False}
+manifest['browserFallback']={'file':webm.name,'bytes':webm.stat().st_size,'sha256':hashlib.sha256(webm.read_bytes()).hexdigest()}
 (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2));print(json.dumps(manifest),flush=True)
 
 template=Path(__file__).with_name('explained-player.html').read_text()

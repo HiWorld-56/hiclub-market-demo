@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-var version = "0.1.0-dev8"
+var version = "0.1.1-dev1"
 
 type Operator struct {
 	Username      string `json:"username"`

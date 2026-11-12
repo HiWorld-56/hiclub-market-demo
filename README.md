@@ -78,7 +78,7 @@ MP4在Mini Downloads/HiClub商品市场演示/；原始WebM、消费者私有状
 
 ## 合作伙伴生产部署
 
-生产入口采用 https://market-demo.mados.net/demo/ ，正式部署前须为独立经营账号配置当前有权管理的承销/供货机器人和本人USER_API。不会搬运开发商品、订单、会话或密钥，数据库及备份独立保存。生产上线进度以实际health及总控发布回执为准，此处给出部署方法。
+生产入口为 https://market-demo.mados.net/demo/ ，经营账号首次登录后在“连接设置”填写本人USER_API并选择自己有权管理的承销/供货硬件机器人。部署时可保持两项同时为空，配置成功前不执行交易。不会搬运开发商品、订单、会话或密钥，数据库及备份独立保存。生产上线进度以实际health及总控发布回执为准，此处给出部署方法。
 
 同一提交、镜像支持两环境，发行版本由tag注入。开发执行scripts/deploy-dev.sh，生产执行scripts/deploy-prod.sh；生产脚本仅接收正式tag，现查宿主prod、校验配置、先完整pull再运行。deploy/nginx-prod.conf提供独立TLS虚拟主机与登录请求限流。生产宿主到本机Club的HTTPS域名经容器add-host走本地TLS入口，仍使用正式主机名校验证书。
 

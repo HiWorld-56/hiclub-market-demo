@@ -1,0 +1,335 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	hi "github.com/HiWorld-56/hi-proto/go/hi"
+	pb "github.com/HiWorld-56/hi-proto/go/hi/club"
+	did "github.com/HiWorld-56/hi-proto/go/hi/did"
+	"github.com/shopspring/decimal"
+	"google.golang.org/protobuf/proto"
+)
+
+type CatalogItem struct {
+	ProductID string `json:"productId"`
+	UnitCents int64  `json:"unitCents"`
+	Enabled   bool   `json:"enabled"`
+}
+type RetailOrder struct {
+	ID              string `json:"id"`
+	Consumer        string `json:"consumer"`
+	RequestUUID     string `json:"requestUuid"`
+	ProductID       string `json:"productId"`
+	Quantity        int64  `json:"quantity"`
+	UnitCents       int64  `json:"unitCents"`
+	CreatedAt       int64  `json:"createdAt"`
+	Submission      []byte `json:"submission"`
+	Group           []byte `json:"group,omitempty"`
+	RetailPaid      bool   `json:"retailPaid"`
+	RefundRequested bool   `json:"refundRequested"`
+	RetailRefunded  bool   `json:"retailRefunded"`
+	LastError       string `json:"lastError,omitempty"`
+}
+type Checkout struct {
+	RequestUUID string          `json:"requestUuid"`
+	ProductID   string          `json:"productId"`
+	Quantity    int64           `json:"quantity"`
+	Target      json.RawMessage `json:"target"`
+}
+
+func (a *App) catalog(ctx context.Context) ([]any, error) {
+	raw, e := a.store.list("catalog", "retail", 100, 0)
+	if e != nil {
+		return nil, e
+	}
+	out := []any{}
+	for _, b := range raw {
+		var c CatalogItem
+		if e = json.Unmarshal(b, &c); e != nil {
+			return nil, e
+		}
+		if !c.Enabled {
+			continue
+		}
+		l, e := a.listing(ctx, a.cfg.Retail.APIKey, c.ProductID)
+		if e != nil {
+			out = append(out, map[string]any{"productId": c.ProductID, "unitCents": c.UnitCents, "unavailable": true})
+			continue
+		}
+		out = append(out, map[string]any{"listing": wire(l), "unitCents": c.UnitCents})
+	}
+	return out, nil
+}
+func (a *App) setCatalog(ctx context.Context, c CatalogItem) error {
+	if c.UnitCents < 1 || c.UnitCents > 100000000 {
+		return errors.New("零售价须在0.01至1000000元之间")
+	}
+	list := &pb.ListProductDistributionResp{}
+	if e := a.market.Call(ctx, a.cfg.Retail.APIKey, "product_distribution/list", &pb.ProductStallQuery{Stall: proto.String(a.cfg.Retail.Stall), Pagination: &hi.Pagination{Page: proto.Int32(1), Limit: proto.Int32(100)}}, list); e != nil {
+		return e
+	}
+	found := false
+	for _, v := range list.List {
+		if v.GetActive() && v.Product.GetId() == c.ProductID && v.Reseller.GetDid() == a.cfg.Retail.Stall {
+			found = true
+		}
+	}
+	if !found {
+		return errors.New("请先用零售店绑定的承销机器人加盟该商品")
+	}
+	if _, e := a.listing(ctx, a.cfg.Retail.APIKey, c.ProductID); e != nil {
+		return e
+	}
+	return a.store.put("catalog", c.ProductID, "retail", c)
+}
+func validTarget(t *pb.ProductDeliveryTarget, kind pb.ProductDeliveryType) error {
+	switch kind {
+	case pb.ProductDeliveryType_PRODUCT_DELIVERY_TYPE_DIGITAL:
+		d := t.GetDigital()
+		if d == nil || len(d.GetEmail()) > 254 {
+			return errors.New("请填写数字商品接收邮箱")
+		}
+		// 市场按协议继续完整校验邮箱。
+		if len(d.GetEmail()) < 5 {
+			return errors.New("请填写有效邮箱")
+		}
+	case pb.ProductDeliveryType_PRODUCT_DELIVERY_TYPE_PHYSICAL:
+		p := t.GetPhysical()
+		if p == nil || p.GetName() == "" || p.GetPhone() == "" || p.GetCountry() == "" || p.GetRegion() == "" || p.GetAddress() == "" {
+			return errors.New("请填写完整收件地址")
+		}
+	default:
+		return errors.New("商品交付类型未配置")
+	}
+	return nil
+}
+func (a *App) checkout(ctx context.Context, consumer string, in Checkout) (*RetailOrder, error) {
+	if !validUUID(in.RequestUUID) || in.Quantity < 1 || in.Quantity > 1000 {
+		return nil, errors.New("请求编号或数量无效")
+	}
+	id := consumer + ":" + in.RequestUUID
+	var old RetailOrder
+	if e := a.store.get("retail_orders", id, &old); e == nil {
+		var sub pb.TerminalOrderSubmission
+		if e = decode(old.Submission, &sub); e != nil {
+			return nil, e
+		}
+		target := &pb.ProductDeliveryTarget{}
+		if e = unwire(in.Target, target); e != nil {
+			return nil, e
+		}
+		if old.ProductID != in.ProductID || old.Quantity != in.Quantity || !proto.Equal(sub.Target, target) {
+			return nil, errors.New("同一次付款的内容不能更换")
+		}
+		return a.submit(ctx, id, &old)
+	} else if !errors.Is(e, sql.ErrNoRows) {
+		return nil, e
+	}
+	var cat CatalogItem
+	if e := a.store.get("catalog", in.ProductID, &cat); e != nil {
+		return nil, errors.New("商品未在本店出售")
+	}
+	if !cat.Enabled {
+		return nil, errors.New("商品已停止零售")
+	}
+	l, e := a.listing(ctx, a.cfg.Retail.APIKey, in.ProductID)
+	if e != nil {
+		return nil, e
+	}
+	if !l.GetPurchasable() || l.AvailableQuantity == nil || l.GetAvailableQuantity() < in.Quantity {
+		return nil, errors.New("市场可售数量不足或商品不可采购")
+	}
+	target := &pb.ProductDeliveryTarget{}
+	if e = unwire(in.Target, target); e != nil {
+		return nil, e
+	}
+	if e = validTarget(target, l.Fulfillment.GetType()); e != nil {
+		return nil, e
+	}
+	unit := l.Product.GetInfo().GetPricing().GetDigital()
+	if unit == nil || unit.Coin == nil {
+		return nil, errors.New("供货代币价格缺失")
+	}
+	amount, e := decimal.NewFromString(unit.GetAmount())
+	if e != nil || !amount.IsPositive() {
+		return nil, errors.New("供货金额无效")
+	}
+	order := &RetailOrder{ID: newID(), Consumer: consumer, RequestUUID: in.RequestUUID, ProductID: in.ProductID, Quantity: in.Quantity, UnitCents: cat.UnitCents, CreatedAt: time.Now().Unix()}
+	sub := &pb.TerminalOrderSubmission{
+		RequestUuid: proto.String(in.RequestUUID), Reseller: proto.String(a.cfg.Retail.Stall),
+		Source: &pb.TerminalOrderRef{SourceSystem: proto.String("hiclub-market-demo-retail"), OrderId: proto.String(order.ID)},
+		Lines:  []*pb.ProductPurchaseInput{{LineId: proto.String("1"), ProductId: proto.String(in.ProductID), Quantity: proto.Int64(in.Quantity), MaximumTotal: proto.Clone(unit).(*did.CoinAmount)}},
+		Target: target,
+	}
+	sub.Lines[0].MaximumTotal.Amount = proto.String(amount.Mul(decimal.NewFromInt(in.Quantity)).String())
+	order.Submission = encode(sub)
+	// 先保存原始订单与稳定采购输入，再记模拟法币流水、再请求市场。
+	if e = a.store.put("retail_orders", id, consumer, order); e != nil {
+		return nil, e
+	}
+	return a.submit(ctx, id, order)
+}
+func (a *App) submit(ctx context.Context, id string, o *RetailOrder) (*RetailOrder, error) {
+	if e := a.store.fiat("retail", o.ID, "retail-receipt", o.UnitCents*o.Quantity); e != nil {
+		return nil, e
+	}
+	o.RetailPaid = true
+	if e := a.store.put("retail_orders", id, o.Consumer, o); e != nil {
+		return nil, e
+	}
+	if len(o.Group) != 0 {
+		return o, nil
+	}
+	var in pb.TerminalOrderSubmission
+	if e := decode(o.Submission, &in); e != nil {
+		return nil, e
+	}
+	group := &pb.ProductPurchaseGroup{}
+	if e := a.market.Call(ctx, a.cfg.Retail.APIKey, "product_trade/submit", &in, group); e != nil {
+		o.LastError = e.Error()
+		if save := a.store.put("retail_orders", id, o.Consumer, o); save != nil {
+			return nil, save
+		}
+		return o, nil
+	}
+	o.Group = encode(group)
+	o.LastError = ""
+	if e := a.store.put("retail_orders", id, o.Consumer, o); e != nil {
+		return nil, e
+	}
+	return o, nil
+}
+func (a *App) retailView(ctx context.Context, o RetailOrder, operator bool) (map[string]any, error) {
+	result := map[string]any{"id": o.ID, "productId": o.ProductID, "quantity": o.Quantity, "unitCents": o.UnitCents, "totalCents": o.UnitCents * o.Quantity, "createdAt": o.CreatedAt, "retailPaid": o.RetailPaid, "retailRefunded": o.RetailRefunded, "refundRequested": o.RefundRequested}
+	if o.LastError != "" {
+		result["problem"] = "采购提交未完成，店家正在处理"
+		if operator {
+			result["problem"] = o.LastError
+		}
+	}
+	if len(o.Group) == 0 {
+		result["purchases"] = []any{}
+		return result, nil
+	}
+	var group pb.ProductPurchaseGroup
+	if e := decode(o.Group, &group); e != nil {
+		return nil, e
+	}
+	purchases := []any{}
+	for _, ref := range group.Orders {
+		p, e := a.getOrder(ctx, a.cfg.Retail.APIKey, ref.GetId())
+		if e != nil {
+			if operator {
+				purchases = append(purchases, map[string]any{"id": ref.GetId(), "problem": e.Error()})
+			} else {
+				purchases = append(purchases, map[string]any{"problem": "暂时无法更新采购状态"})
+			}
+			continue
+		}
+		if operator {
+			purchases = append(purchases, wire(p))
+		} else {
+			// 消费者视图只公开其零售单的进度和交付结果，不公开渠道进价、钱包与代币付款。
+			purchases = append(purchases, map[string]any{"status": p.GetStatus().String(), "fulfillment": wire(p.Fulfillment), "name": p.Line.GetProduct().GetInfo().GetName(), "images": p.Line.GetProduct().GetInfo().Images})
+		}
+	}
+	result["purchases"] = purchases
+	return result, nil
+}
+func (a *App) findRetail(id, consumer string) (string, *RetailOrder, error) {
+	query := "SELECT payload FROM retail_orders WHERE json_extract(payload,'$.id')=?"
+	args := []any{id}
+	if consumer != "" {
+		query += " AND owner=?"
+		args = append(args, consumer)
+	}
+	var b []byte
+	if e := a.store.db.QueryRow(query, args...).Scan(&b); e != nil {
+		return "", nil, errors.New("订单不存在或无权访问")
+	}
+	var o RetailOrder
+	if e := json.Unmarshal(b, &o); e != nil {
+		return "", nil, e
+	}
+	return o.Consumer + ":" + o.RequestUUID, &o, nil
+}
+func (a *App) requestRetailRefund(ctx context.Context, id, consumer string) (*RetailOrder, error) {
+	key, o, e := a.findRetail(id, consumer)
+	if e != nil {
+		return nil, e
+	}
+	o.RefundRequested = true
+	if e = a.store.put("retail_orders", key, o.Consumer, o); e != nil {
+		return nil, e
+	}
+	if len(o.Group) == 0 {
+		return o, nil
+	}
+	var group pb.ProductPurchaseGroup
+	if e = decode(o.Group, &group); e != nil {
+		return nil, e
+	}
+	for _, ref := range group.Orders {
+		p, e := a.getOrder(ctx, a.cfg.Retail.APIKey, ref.GetId())
+		if e != nil {
+			return nil, e
+		}
+		var path string
+		switch p.GetStatus() {
+		case pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_APPROVAL:
+			path = "product_trade/cancel"
+		case pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_FULFILLMENT:
+			path = "product_trade/request_refund"
+		case pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_CANCELLED, pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_REFUNDED:
+			continue
+		case pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_REFUND_REQUESTED, pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_REFUND_PAYMENT:
+			continue
+		default:
+			return o, errors.New("当前订单不能普通撤单；付款处理中须等待原交易核验，已交付订单请联系店家")
+		}
+		if path == "product_trade/cancel" {
+			e = a.market.Call(ctx, a.cfg.Retail.APIKey, path, &pb.ProductPurchaseQuery{Id: p.Id}, &pb.ProductPurchaseOrder{})
+		} else {
+			e = a.market.Call(ctx, a.cfg.Retail.APIKey, path, &pb.ProductRefundRequest{OrderId: p.Id, Reason: proto.String("Demo零售消费者申请未出库退款")}, &pb.ProductPurchaseOrder{})
+		}
+		if e != nil {
+			return nil, e
+		}
+	}
+	return o, nil
+}
+func (a *App) finishRetailRefund(ctx context.Context, id string) error {
+	key, o, e := a.findRetail(id, "")
+	if e != nil {
+		return e
+	}
+	if !o.RefundRequested {
+		return errors.New("消费者未申请退款")
+	}
+	if len(o.Group) == 0 {
+		return errors.New("采购提交结果未知，请先恢复原请求")
+	}
+	var group pb.ProductPurchaseGroup
+	if e = decode(o.Group, &group); e != nil {
+		return e
+	}
+	for _, ref := range group.Orders {
+		p, e := a.getOrder(ctx, a.cfg.Retail.APIKey, ref.GetId())
+		if e != nil {
+			return e
+		}
+		if p.GetStatus() != pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_REFUNDED && p.GetStatus() != pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_CANCELLED {
+			return fmt.Errorf("采购单%s尚未完成退款或撤单", p.GetId())
+		}
+	}
+	if e = a.store.fiat("retail", o.ID, "retail-refund", o.UnitCents*o.Quantity); e != nil {
+		return e
+	}
+	o.RetailRefunded = true
+	return a.store.put("retail_orders", key, o.Consumer, o)
+}

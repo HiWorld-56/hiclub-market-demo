@@ -64,3 +64,14 @@ Go版本1.25.8，CGO SQLite，网页为内嵌静态HTML/CSS/JS，无额外前端
 录制需在Mini设置固定DEMO_RECORD_RUN及明确DEMO_RECORD_CONFIRM=1；失败后保留原订单与隔离消费者上下文，不重新付币。凭据仅本机私有读取，登录发生在视频页面创建之前。执行命令应由caffeinate -u -d -i包裹，录制范围为浏览器页面；桌面锁屏策略不变。
 
 MP4在Mini Downloads/HiClub商品市场演示/；原始WebM、消费者私有状态及对应运行事实在~/.config/hi/product-market-demo/recordings/。录制后共保留25件商品、3零售选品、6零售单、4交付任务及14模拟法币流水，本次新增单已COMPLETE，真实链账保留。
+
+## 1080P 四角色分环节讲解版
+
+优先观看 Mini Downloads/HiClub商品市场演示/1080P讲解版/watch.html。
+同目录 market-demo-1080p.mp4 为1920×1080成片；watch.html在每次定格讲解处真正暂停，读完点击继续。单独发送MP4时保留14–24秒定格，但播放器不会自行等待点击。
+
+四角色图与1/2/3箭头全程保留，当前角色和环节高亮；定格才显示长说明及指向原页面字段的标记。场景包含HiClub原c商品库及b/c同一原采购单，不用外部供货后台冒充机器人c。外部后台的“供应链B”是d，与承销机器人b不是同一个角色。
+
+录制入口 tools/record-explained.cjs；在Mini运行，固定DEMO_RECORD_RUN且DEMO_RECORD_CONFIRM=1，一次真实最小金额采购。tools/check-explained.py仅查询原订单、独立法币流水、库存及原消费者下载。源画面1440×900，无插值放大，在.64用tools/render-explained.py合成为1920×1080，需Pillow、中文字体及ffmpeg。渲染只改变视频讲解图层，不改变产品页面或业务状态。源文件按scenes.json白名单转送，消费者会话与凭据留Mini。
+
+本轮录制标识20261112-204951，真实采购/领取完成。开发运行仍v0.1.0-dev4，Go及web与tag一致；本节及工具不构成一次产品服务发版。

@@ -135,3 +135,6 @@ info=probe(final);assert (info['streams'][0]['width'],info['streams'][0]['height
 run(['ffmpeg','-nostdin','-v','error','-threads','2','-i',str(final),'-f','null','-'],'decode.log')
 manifest={'resolution':[1920,1080],'duration':info['format']['duration'],'bytes':final.stat().st_size,'sha256':hashlib.sha256(final.read_bytes()).hexdigest(),'explanationPauses':sum(s['type']=='pause' for s in timeline),'rawUpscaled':False}
 (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2));print(json.dumps(manifest),flush=True)
+
+template=Path(__file__).with_name('explained-player.html').read_text()
+(out/'watch.html').write_text(template.replace('__TIMELINE_JSON__',json.dumps(timeline,ensure_ascii=False).replace('<','\\u003c')))

@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Only controlled dev fixtures; explicit confirm commands can spend real minimum tokens."""
-import http.cookiejar,json,ssl,urllib.request,urllib.error,uuid,time,sys
+import http.cookiejar,json,ssl,urllib.request,urllib.error,uuid,time,sys,os
 from pathlib import Path
-ROOT=Path.home()/".config/hi/product-market-demo"
+PROFILE=os.environ.get("DEMO_PROFILE","dev")
+if PROFILE not in ["dev","prod"]:raise ValueError("环境无效")
+ROOT=Path.home()/(".config/hi/product-market-demo"+("-prod" if PROFILE=="prod" else ""))
 CONFIG=json.loads((ROOT/"config.json").read_text())
-BASE="https://product-supplier.hi.lan/demo/api"
+BASE=CONFIG["publicUrl"]+"/api"
+assert CONFIG["marketUrl"]==("https://hiclub-http-api.mados.net" if PROFILE=="prod" else "https://hiclub-http-api.hi.lan")
 TLS=ssl.create_default_context(cafile=str(Path(__file__).resolve().parents[1]/"certs/hi-lan-ca.crt"))
 STATEFILE=ROOT/"scenario.json"
 STATE=json.loads(STATEFILE.read_text()) if STATEFILE.exists() else {}

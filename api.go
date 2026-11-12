@@ -22,7 +22,7 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 		for id := range a.cfg.Suppliers {
 			providers = append(providers, id)
 		}
-		send(w, map[string]any{"version": version, "providers": providers})
+		send(w, map[string]any{"version": version, "env": a.cfg.Environment, "providers": providers})
 		return nil
 	}
 	if path == "/api/logout" && r.Method == "POST" {

@@ -39,6 +39,9 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
+	if e = checkHost(c); e != nil {
+		log.Fatal(e)
+	}
 	store, e := openStore(c.Database)
 	if e != nil {
 		log.Fatal(e)
@@ -58,7 +61,7 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(ctx)
 	}()
-	log.Printf("market-demo %s listening %s (dev only)", version, c.Listen)
+	log.Printf("market-demo %s listening %s (%s)", version, c.Listen, c.Environment)
 	if e = srv.ListenAndServe(); e != nil && !errors.Is(e, http.ErrServerClosed) {
 		log.Fatal(e)
 	}
@@ -90,14 +93,14 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "POST" {
 		// Cookie入口限同源；供应链回调另用专用Bearer，不使用浏览器Cookie。
 		origin := r.Header.Get("Origin")
-		if origin != "" && !strings.HasPrefix(r.URL.Path, "/demo/callback/") && origin != "https://product-supplier.hi.lan" {
+		if origin != "" && !strings.HasPrefix(r.URL.Path, "/demo/callback/") && origin != a.cfg.origin() {
 			w.WriteHeader(403)
 			return
 		}
 	}
 	p := strings.TrimPrefix(r.URL.Path, "/demo")
 	if p == "/health" {
-		send(w, map[string]any{"version": version, "env": "dev"})
+		send(w, map[string]any{"version": version, "env": a.cfg.Environment})
 		return
 	}
 	if strings.HasPrefix(p, "/callback/") {

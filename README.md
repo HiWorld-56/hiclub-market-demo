@@ -1,6 +1,6 @@
 # HiClub 商品交易闭环 Demo
 
-开发版 0.1.0-dev4。两个第三方系统：终端零售店（含承销渠道服务端）、供应链后台/标准回调。
+候选版 0.1.0-dev5。两个第三方系统：终端零售店（含承销渠道服务端）、供应链后台/标准回调。
 独立仓库：`gitea@git.hi.lan:HiWorld-56/hiclub-market-demo.git`。
 
 ## 开发入口
@@ -38,7 +38,7 @@
 
 本仓在开发机.64维护/构建，部署.65；浏览器验收在Mac mini.169。与hiclub-app现有product-market-probe参考服务独立，旧回调路径不受影响。
 
-配置字段见 `config.go`；仅允许明确开发API和受控回调域名。测试不使用私钥；真实资金联调仅受控账号、最小金额，并核对链事实。
+配置字段见 `config.go`；支持精确匹配的开发/生产API与入口，启动同时核对宿主whoami，跨环境或探测失败不启动。测试不使用私钥；真实资金联调仅受控账号、最小金额，并核对链事实。
 
 ```sh
 go test -race ./...
@@ -75,3 +75,13 @@ MP4在Mini Downloads/HiClub商品市场演示/；原始WebM、消费者私有状
 录制入口 tools/record-explained.cjs；在Mini运行，固定DEMO_RECORD_RUN且DEMO_RECORD_CONFIRM=1，一次真实最小金额采购。tools/check-explained.py仅查询原订单、独立法币流水、库存及原消费者下载。源画面1440×900，无插值放大，在.64用tools/render-explained.py合成为1920×1080，需Pillow、中文字体及ffmpeg。渲染只改变视频讲解图层，不改变产品页面或业务状态。源文件按scenes.json白名单转送，消费者会话与凭据留Mini。
 
 本轮录制标识20261112-204951，真实采购/领取完成。开发运行仍v0.1.0-dev4，Go及web与tag一致；本节及工具不构成一次产品服务发版。
+
+## 合作伙伴生产部署
+
+生产入口采用 https://market-demo.mados.net/demo/ ，正式部署前须为独立经营账号配置当前有权管理的承销/供货机器人和本人USER_API。不会搬运开发商品、订单、会话或密钥，数据库及备份独立保存。生产上线进度以实际health及总控发布回执为准，此处给出部署方法。
+
+同一提交、镜像支持两环境，发行版本由tag注入。开发执行scripts/deploy-dev.sh，生产执行scripts/deploy-prod.sh；生产脚本仅接收正式tag，现查宿主prod、校验配置、先完整pull再运行。deploy/nginx-prod.conf提供独立TLS虚拟主机与登录请求限流。生产宿主到本机Club的HTTPS域名经容器add-host走本地TLS入口，仍使用正式主机名校验证书。
+
+生产秘密位于s20的~/deploy/product-market-demo/secrets/config.json，0600；持久数据为同目录data/，0700。配置schema与开发相同，市场URL精确为https://hiclub-http-api.mados.net，publicUrl为https://market-demo.mados.net/demo，database为/data/demo.db，CAFile可空以使用系统CA。scripts/backup.sh使用SQLite一致性backup，包含WAL中的已提交数据，备份0600且不自动删除历史。
+
+法币继续模拟成功；机器人代币采购/退款仍为真实钱包动作，明确逐笔确认。实物模拟物流，数字商品为Demo收件箱；面向合作伙伴的说明必须写明这两点。多个独立合作伙伴使用独立实例/账号/数据；当前不是自助多租户开户平台。

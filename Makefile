@@ -6,7 +6,7 @@ check:
 	go vet ./...
 build:
 	mkdir -p bin
-	CGO_ENABLED=1 go build -trimpath -o bin/market-demo .
+	CGO_ENABLED=1 go build -trimpath -ldflags "-X main.version=$(VERSION)" -o bin/market-demo .
 image: build
 	docker build -t $(IMAGE) .
 	docker push $(IMAGE)

@@ -44,4 +44,4 @@ let browser;
  if(errors.length)throw Error(errors.join(';'));
  console.log('PASS real deployed role pages, detail/checkout, short upload dialog, mobile width; screenshots',dest);
  await browser.close();
-})().catch(e=>{console.error(e.message);process.exitCode=1}).finally(async()=>{if(browser)await browser.close()});
+})().catch(e=>{console.error(e.message.split('Call log:')[0]);process.exitCode=1}).finally(async()=>{if(browser)await browser.close()});

@@ -42,7 +42,7 @@ let browser;
  if(!state.batchIds){
   state.batchUUID=state.batchUUID||require('crypto').randomUUID();save();
   await p.evaluate(uuid=>sessionStorage.setItem('demo-upload-a',uuid),state.batchUUID);
-  const coinData=await ctx.request.get(base+'/api/coins');const coin=(await coinData.json()).list.find(c=>c.name==='APT');
+  const coinData=await p.evaluate(async()=>{const r=await fetch('/demo/api/coins');return r.json()});const coin=coinData.list.find(c=>c.name==='APT');
   const products=Array.from({length:21},(_,i)=>({upload:{info:{name:'批量演示·样品 '+String(i+1).padStart(2,'0'),customId:'000-BATCH-'+String(i+1).padStart(2,'0'),images:[{url:base+'/images/mug.svg'}],pricing:{cnyAmount:'1.00',digital:{coin,amount:'0.000001'}}},quantity:'1',fulfillment:{type:'PRODUCT_DELIVERY_TYPE_PHYSICAL'}},detail:{version:'1',sections:[{title:'商品说明',text:'批量上传与库存管理演示样品，尚未挂牌。'}]},supplyCents:30}));
   await p.getByRole('button',{name:'批量上传',exact:true}).click();
   await p.getByRole('dialog').locator('textarea').fill(JSON.stringify({products}));
@@ -86,4 +86,4 @@ let browser;
  if(errors.length)throw Error(errors.join(';'));
  console.log('PASS actual single/batch upload (21 items), 20+3 pagination with visible-scrollbar browser, consumer form checkout and cancelled-order simulated refund');
  await browser.close();
-})().catch(e=>{console.error(e.message);process.exitCode=1}).finally(async()=>{if(browser)await browser.close()});
+})().catch(e=>{console.error(e.message.split('Call log:')[0]);process.exitCode=1}).finally(async()=>{if(browser)await browser.close()});

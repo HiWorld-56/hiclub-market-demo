@@ -12,7 +12,7 @@ docker pull "$image"
 docker image inspect "$image" --format '{{.Id}}'
 docker rm -f hiclub-market-demo 2>/dev/null || true
 docker run -d --name hiclub-market-demo --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges \
- -p 127.0.0.1:19580:19580 \
+ -p 172.17.0.1:19580:19580 \
  -v "$HOME/deploy/.secrets/hiclub-market-demo:/run/demo:ro" \
  -v "$HOME/deploy/product-market-demo/data:/data" \
  -v /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro \

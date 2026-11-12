@@ -9,7 +9,7 @@ const money=c=>'¥'+(Number(c)/100).toFixed(2);
 const help=t=>'<span class="help" title="'+esc(t)+'" tabindex="0">!</span>';
 const badge=(text,cl='')=>'<span class="badge '+cl+'">'+esc(text)+'</span>';
 const image=(url,cls='')=>'<img class="'+cls+'" alt="" src="'+esc(/^https:\/\//.test(url||'')||String(url).startsWith('/demo/')?url:'/demo/images/digital.svg')+'" loading="lazy">';
-const action=(a,label,id='',cl='')=>'<button class="'+cl+'" data-action="'+a+'" data-id="'+esc(id)+'">'+label+'</button>';
+const action=(a,label,id='',cl='')=>'<button '+(cl==='disabled'?'disabled ':'')+'class="'+cl+'" data-action="'+a+'" data-id="'+esc(id)+'">'+label+'</button>';
 const labels={APPROVAL:'待确认采购',PAYMENT:'代币付款处理中',FULFILLMENT:'供应链待交付',COMPLETE:'已完成',CANCELLED:'已取消',REVIEW:'待核查',REFUND_REQUESTED:'待供货方退款',REFUND_PAYMENT:'代币退款处理中',REFUNDED:'已退代币',PENDING:'等待接单',ACCEPTED:'已接单',SHIPPED:'已模拟发货',FAILED:'交付失败'};
 const short=s=>String(s||'').replace(/^PRODUCT_PURCHASE_STATUS_|^PRODUCT_FULFILLMENT_STATUS_|^SETTLEMENT_PAYMENT_STATUS_/,'');
 const label=s=>labels[short(s)]||short(s)||'尚未提交';

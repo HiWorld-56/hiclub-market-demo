@@ -61,7 +61,11 @@ func (a *App) catalog(ctx context.Context) ([]any, error) {
 			out = append(out, map[string]any{"productId": c.ProductID, "unitCents": c.UnitCents, "unavailable": true})
 			continue
 		}
-		out = append(out, map[string]any{"listing": wire(l), "unitCents": c.UnitCents})
+		public := proto.Clone(l).(*pb.ProductListing)
+		if public.Product != nil && public.Product.Info != nil {
+			public.Product.Info.Pricing = nil
+		}
+		out = append(out, map[string]any{"listing": wire(public), "unitCents": c.UnitCents})
 	}
 	return out, nil
 }

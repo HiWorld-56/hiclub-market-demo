@@ -3,3 +3,4 @@ bin/
 .env
 config.json
 artifacts/
+/hiclub-market-demo

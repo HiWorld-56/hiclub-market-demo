@@ -16,7 +16,8 @@ try:
  assert p['line']['product']['id']==state['productId'] and p['line']['quantity']=='1'
  assert p['payment']['txHash']==state['payment']['txHash']
  jobs=d('/supplier/b/jobs')
- job=next(j for j in jobs if j['id']==p['id'])
+ job=next(j for j in jobs if j.get('order',{}).get('id')==p['id'])
+ assert job['fulfillment']['status']=='PRODUCT_FULFILLMENT_STATUS_COMPLETE'
  retail=[f for f in r('/retail/fiat') if f['reference']==order['id']]
  supply=[f for f in d('/supplier/b/fiat') if f['reference']==p['id']]
  assert len(retail)==1 and retail[0]['amountCents']==99 and retail[0]['simulated']

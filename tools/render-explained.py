@@ -81,12 +81,12 @@ def frozen(scene):
  anchors=[a for a in scene.get('anchors',[]) if 0<=a['x']<1440 and 0<=a['y']<900]
  for i,a in enumerate(anchors[:2]):
   x=max(6,a['x']-7);y=max(TOP+6,a['y']+TOP-6);x2=min(1434,x+a['width']+14);y2=min(1074,y+a['height']+12)
-  d.rounded_rectangle((x,y,x2,y2),radius=6,outline=col,width=5)
-  start=(1440,900-i*75);end=((x+x2)/2,(y+y2)/2)
-  arrow(d,start,end,col,4)
-  lw=min(650,d.textlength(a['label'],font=font(23))+26);ly=max(TOP+8,y-42)
-  d.rounded_rectangle((x,ly,min(1438,x+lw),ly+36),radius=5,fill=col)
-  text(d,(x+10,ly+3),a['label'],23,fill='white')
+  ac=colors[a['label'][0]] if a['label'][0] in colors else col
+  d.rounded_rectangle((x,y,x2,y2),radius=6,outline=ac,width=4)
+  sy=912+i*53
+  arrow(d,(1440,sy+16),((x+x2)/2,(y+y2)/2),ac,3)
+  d.rounded_rectangle((1474,sy,1884,sy+42),radius=7,fill=ac)
+  text(d,(1485,sy+6),a['label'],21,fill='white')
  return im.convert('RGB')
 def intro():
  s={'role':'all','link':0,'title':'先看清角色，再看操作','body':['a：消费者，从零售店下单。','b：承销机器人，负责采购付币。','c：供应机器人，负责供货收币。','d：供应链系统，负责实际交付。']}
@@ -115,7 +115,8 @@ for scene in scenes:
  native=probe(source/scene['raw'])['streams'][0];assert (native['width'],native['height'])==(1440,900),native
  rawout=out/(idx+'-play.mp4')
  filt='[0:v]setpts=PTS-STARTPTS,pad=1920:1080:0:180:color=white[page];[page][1:v]overlay=0:0:shortest=1,setsar=1[v]'
- run(['ffmpeg','-nostdin','-y','-threads','2','-i',str(source/scene['raw']),'-loop','1','-i',str(overlay),'-filter_complex_threads','1','-filter_complex',filt,'-map','[v]','-an',*enc,str(rawout)],idx+'-play.log')
+ if '--reuse-play' not in sys.argv or not rawout.exists():
+  run(['ffmpeg','-nostdin','-y','-threads','2','-i',str(source/scene['raw']),'-loop','1','-i',str(overlay),'-filter_complex_threads','1','-filter_complex',filt,'-map','[v]','-an',*enc,str(rawout)],idx+'-play.log')
  duration=float(probe(rawout)['format']['duration'])
  timeline.append({'at':clock,'end':clock+duration,'type':'play','role':scene['role'],'link':scene['link'],'title':scene['title']});clock+=duration;playlist.append(rawout)
  pause=max(scene.get('pauseSeconds',10),min(24,max(14,math.ceil(sum(map(len,scene['body']))/5)+4)))

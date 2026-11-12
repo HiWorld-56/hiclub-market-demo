@@ -6,7 +6,7 @@ const cfg=JSON.parse(fs.readFileSync(path.join(root,'config.json')));
 const dest=path.join(root,'screenshots');fs.mkdirSync(dest,{recursive:true,mode:0o700});
 let browser;
 (async()=>{
- browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});
+ browser=await chromium.launch({headless:true,ignoreDefaultArgs:['--hide-scrollbars'],executablePath:process.env.CHROMIUM_PATH});
  const ctx=await browser.newContext({viewport:{width:1440,height:1000}});
  const page=await ctx.newPage();const errors=[];
  page.on('pageerror',e=>errors.push(e.message));

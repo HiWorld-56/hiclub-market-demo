@@ -17,7 +17,7 @@ let browser;
   if(await page.locator('#login-form').count()){
    await page.locator('[name=username]').fill(c.username);await page.locator('[name=password]').fill(c.password);
    await page.getByRole('button',{name:'登录',exact:true}).click();
-   await page.waitForFunction(()=>!document.querySelector('#login-form'));
+   await page.locator('#login-form').waitFor({state:'detached'});
   }
   await page.waitForLoadState('networkidle');
  }

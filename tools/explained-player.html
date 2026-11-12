@@ -7,8 +7,8 @@
 const timeline=__TIMELINE_JSON__;
 const video=document.querySelector('#video'),prompt=document.querySelector('#prompt'),label=document.querySelector('#label'),button=document.querySelector('#continue');
 const pauses=timeline.filter(s=>s.type==='pause'),seen=new Set();let active=null;
-function check(){const t=video.currentTime;if(!video.paused&&!video.seeking&&!active){const s=pauses.find(s=>!seen.has(s.at)&&t>=s.at+.12&&t<s.end);if(s){seen.add(s.at);active=s;video.pause();label.textContent='讲解已暂停：'+s.title+'。请看定格画面中的指向与说明，读完后继续。';button.textContent=s.continueAt>=video.duration-.1?'已读完，完成观看':'已读完，继续操作';prompt.hidden=false}}requestAnimationFrame(check)}
-button.addEventListener('click',async()=>{if(!active)return;const s=active;active=null;prompt.hidden=true;if(s.continueAt>=video.duration-.1){video.currentTime=video.duration-.04;video.pause();return}video.currentTime=s.continueAt+.02;await video.play()});
+function check(){const t=video.currentTime;if(!video.paused&&!video.seeking&&!active){const s=pauses.find(s=>!seen.has(s.at)&&t>=s.at+.12&&t<s.end);if(s){seen.add(s.at);active=s;video.pause();video.controls=false;label.textContent='讲解已暂停：'+s.title+'。请看定格画面中的指向与说明，读完后继续。';button.textContent=s.continueAt>=video.duration-.1?'已读完，完成观看':'已读完，继续操作';prompt.hidden=false}}requestAnimationFrame(check)}
+button.addEventListener('click',async()=>{if(!active)return;const s=active;active=null;prompt.hidden=true;video.controls=true;if(s.continueAt>=video.duration-.1){video.currentTime=video.duration-.04;video.pause();return}video.currentTime=s.continueAt+.02;await video.play()});
 video.addEventListener('ended',()=>{seen.clear();active=null;prompt.hidden=true});
 video.addEventListener('seeking',()=>{if(active&&Math.abs(video.currentTime-active.at)>.8){active=null;prompt.hidden=true}});
 requestAnimationFrame(check);

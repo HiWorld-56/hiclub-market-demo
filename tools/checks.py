@@ -4,10 +4,17 @@ import http.cookiejar,concurrent.futures
 def run():
  r=client("retail");a=client("supplier:a");b=client("supplier:b");c=client("consumer")
  pid=STATE["products"]["physical"]["id"]
+ def products(call,provider):
+  out=[]
+  for page in range(1,11):
+   chunk=call("/supplier/"+provider+"/products?page="+str(page));out.extend(chunk)
+   if len(chunk)<20:return out
+  raise AssertionError("bounded demo inventory exceeds expected fixture scope")
+
  # Different role cookies cannot access the other supplier, including same-stall products.
  assert "error" in b("/supplier/a/products",expect=False)
  assert "error" in b("/supplier/b/product-action",{"id":pid,"action":"restock","requestUuid":str(uuid.uuid4()),"delta":1},expect=False)
- before=next(p["item"]["stock"]["available"] for p in a("/supplier/a/products") if p["item"]["product"]["id"]==pid)
+ before=next(p["item"]["stock"]["available"] for p in products(a,"a") if p["item"]["product"]["id"]==pid)
  op=STATE.setdefault("restock",{"requestUuid":str(uuid.uuid4()),"id":pid,"action":"restock","delta":2});save()
  sendop={k:v for k,v in op.items() if k!="after"}
  first=a("/supplier/a/product-action",sendop)

@@ -9,14 +9,15 @@ const stateFile=path.join(dir,'state.json'),state=fs.existsSync(stateFile)?JSON.
 if(state.complete)throw Error('该录制已完成，不重新执行交易');
 const save=()=>fs.writeFileSync(stateFile,JSON.stringify(state,null,2),{mode:0o600});save();
 const base='https://product-supplier.hi.lan/demo',ca=fs.readFileSync(path.join(__dirname,'../certs/hi-lan-ca.crt'));
-const cookies={},scenes=[];let browser,context,page,active;
+const cookies={},scenes=fs.existsSync(path.join(dir,'scenes.json'))?JSON.parse(fs.readFileSync(path.join(dir,'scenes.json'))):[];let browser,context,page,active;
+ delete state.error;save();
 function req(url,body,headers={}){
  return new Promise((resolve,reject)=>{const data=body===undefined?null:Buffer.from(JSON.stringify(body));const r=https.request(url,{method:data?'POST':'GET',ca,headers:{...(data?{'Content-Type':'application/json','Content-Length':data.length}:{}),...headers}},res=>{let s='';res.setEncoding('utf8');res.on('data',x=>s+=x);res.on('end',()=>{try{const x=JSON.parse(s);if(res.statusCode!==200||x.error||x.code)throw Error(x.error||x.message||'接口未完成');resolve({data:x.data===undefined?x:x.data,cookies:res.headers['set-cookie']||[]})}catch(e){reject(e)}})});r.setTimeout(30000,()=>r.destroy(Error('请求超时')));r.on('error',reject);if(data)r.write(data);r.end()});
 }
 const api=(p,body,role)=>req(base+'/api'+p,body,role?{Cookie:cookies[role]}:{});
 const hold=ms=>page.waitForTimeout(ms||1800);
 async function click(loc){await loc.scrollIntoViewIfNeeded();const b=await loc.boundingBox();if(b)await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:12});await hold(300);await loc.click()}
-async function post(p,action,isClub=false){const url=isClub?'https://hiclub.hi.lan/api/v1/'+p:base+'/api'+p;const pending=page.waitForResponse(r=>r.url()===url&&r.request().method()==='POST');await action();const x=await (await pending).json();if(x.error||x.code)throw Error(x.error||x.message);return x.data===undefined?x:x.data}
+async function post(p,action,isClub=false){const url=isClub?'https://hiclub.hi.lan/api/v1/'+p:base+'/api'+p;const pending=page.waitForResponse(r=>{const u=new URL(r.url()),expected=new URL(url);return u.pathname===expected.pathname&&r.request().method()==='POST'&&(isClub?['hiclub.hi.lan','hiclub-http-api.hi.lan'].includes(u.hostname):u.hostname===expected.hostname)});await action();const x=await (await pending).json();if(x.error||x.code)throw Error(x.error||x.message);return x.data===undefined?x:x.data}
 async function tab(name){await click(page.getByRole('button',{name,exact:true}));await page.locator('.tabs button.active').filter({hasText:name}).waitFor();await hold()}
 async function start(role,link,title,body,url,options={}){
  if(page)throw Error('上一段尚未结束');
@@ -55,6 +56,8 @@ async function purchase(){
  for(const value of Object.values(cookies))for(const part of value.split('; ')){const i=part.indexOf('=');await context.addCookies([{name:part.slice(0,i),value:part.slice(i+1),domain:'product-supplier.hi.lan',path:'/demo',secure:true,httpOnly:true,sameSite:'Strict'}])}
  await context.addInitScript(({club,u,c})=>{if(location.origin==='https://hiclub.hi.lan')localStorage.setItem('hiClubInfo',JSON.stringify(JSON.stringify(club)));if(location.origin==='https://product-supplier.hi.lan'){sessionStorage.setItem('demo-upload-b',u);sessionStorage.setItem('demo-checkout',c)}},{club,u:state.uploadUUID,c:state.checkoutUUID});
 
+ let row;
+ if(!scenes.some(s=>s.index===1)){
  await start('d',3,'d 把商品交给 c 经营',[
   '当前是供应链 d 自己的后台。',
   '商品上传到 c「'+c.name+'」的商品库，',
@@ -66,7 +69,8 @@ async function purchase(){
   await d.locator('[name=name]').pressSequentially(state.name,{delay:40});await d.locator('[name=customId]').fill('000-HD-'+run);await d.locator('[name=kind]').selectOption('DIGITAL');await d.locator('[name=quantity]').fill('3');await d.locator('[name=coin]').selectOption('APT');await d.locator('[name=supply]').fill('0.30');await d.locator('[name=description]').fill('按a、b、c、d三个环节演示。数字凭证放入Demo收件箱，不发送外部邮件。');
   await hold(2400);const x=await post('/supplier/b/upload',()=>click(page.getByRole('button',{name:'上传入库',exact:true})));state.productId=x[0].product.id;save();await d.waitFor({state:'hidden'});
  }
- let row=page.locator('tbody tr').filter({hasText:state.productId});await row.waitFor();await anchor(page.locator('h1'),'d：供应链自己的后台');await finish();
+ row=page.locator('tbody tr').filter({hasText:state.productId});await row.waitFor();await anchor(page.locator('h1'),'d：供应链自己的后台');await finish();
+ }
 
  await start('c',3,'c 的商品库：确认入库并挂牌',[
   '切换到 HiClub 中 c 的商品库。',
@@ -120,7 +124,7 @@ async function purchase(){
  if(p.status==='PRODUCT_PURCHASE_STATUS_APPROVAL'){
   await click(dialog.getByRole('button',{name:'确认订单',exact:true}));
   const box=page.locator('.el-message-box');await box.waitFor();await hold(2000);
-  await post('product_trade/confirm',()=>click(box.getByRole('button',{name:'确定',exact:true})),true);state.confirmed=true;save();
+  await post('product_trade/confirm',()=>click(box.locator('button.el-button--primary')),true);state.confirmed=true;save();
  }
  const limit=Date.now()+180000;
  while(Date.now()<limit){p=await purchase();if(p.status==='PRODUCT_PURCHASE_STATUS_FULFILLMENT'||p.status==='PRODUCT_PURCHASE_STATUS_COMPLETE')break;if(p.status==='PRODUCT_PURCHASE_STATUS_REVIEW')throw Error('付款需核对，停止不重签');await hold(3500)}

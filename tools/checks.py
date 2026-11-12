@@ -29,8 +29,10 @@ def run():
   assert p["status"]==expected
   for name in ["payment"]+(["refund"] if slot=="refund" else []):
    payment=p[name]
-   req=urllib.request.Request("https://hidid-http-api.hi.lan/api/v1/transfer/tx_detail",json.dumps({"coin":"APT","hash":payment["txHash"]}).encode(),{"Content-Type":"application/json"})
-   with urllib.request.urlopen(req,context=TLS,timeout=30) as response:fact=json.load(response)["data"]
+   req=urllib.request.Request("https://hidid-http-api.hi.lan/hi.did.Transfer/TxDetail",json.dumps({"coin":"APT","hash":payment["txHash"]}).encode(),{"Content-Type":"application/json"})
+   with urllib.request.urlopen(req,context=TLS,timeout=30) as response:result=json.load(response)
+   assert not result.get("code",0),result
+   fact=result.get("data",result)
    assert fact["state"]=="success",fact
    proof["chain"].append({"kind":slot+"-"+name,"orderId":p["id"],"payment":payment,"fact":fact})
  jar=http.cookiejar.MozillaCookieJar(str(ROOT/"cookies-consumer.txt"));jar.load(ignore_discard=True,ignore_expires=True)

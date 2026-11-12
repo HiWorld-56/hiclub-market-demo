@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const version = "0.1.0-dev3"
+const version = "0.1.0-dev4"
 
 type Operator struct {
 	Username      string `json:"username"`

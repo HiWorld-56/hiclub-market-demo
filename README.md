@@ -1,6 +1,6 @@
 # HiClub 商品交易闭环 Demo
 
-开发版 0.1.0-dev1。两个第三方系统：终端零售店（含承销渠道服务端）、供应链后台/标准回调。
+开发版 0.1.0-dev4。两个第三方系统：终端零售店（含承销渠道服务端）、供应链后台/标准回调。
 独立仓库：`gitea@git.hi.lan:HiWorld-56/hiclub-market-demo.git`。
 
 ## 开发入口
@@ -46,7 +46,13 @@ go vet ./...
 make build
 # 发布开发镜像前先提交并打开发tag
 make image
-./scripts/deploy-dev.sh v0.1.0-dev1
+./scripts/deploy-dev.sh v0.1.0-dev4
 ```
 
 Go版本1.25.8，CGO SQLite，网页为内嵌静态HTML/CSS/JS，无额外前端构建/远程CDN依赖。部署挂私有config.json与/data，镜像和源码不含账号或业务数据库。SQLite WAL持久化；操作日志和财务历史不随服务更新清空。标准后台和链支付服务不由本工程改写或替代。
+
+## 本轮验收夹具
+
+已保留A侧23件商品（含一件单件表单样品、21件未挂牌批量样品），B侧1件数字商品；仅两件主商品挂牌和零售。20+3实际分页、长列表底部滚动、矮窗口弹窗、移动宽度已验。原既有product-market-probe商品、回调和插件未动。
+
+测试工具：scenario.py需显式confirm才支付真实代币；checks.py只查权限/原订单及幂等补货；chain-proof.py在.64使用既有grpcurl和协议描述符核链；browser.cjs/ui-flow.cjs在Mini用实际浏览器验证。所有测试账号/凭据只从工作机私有目录读取。

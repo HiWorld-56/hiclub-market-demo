@@ -25,6 +25,24 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 		send(w, map[string]any{"version": version, "providers": providers})
 		return nil
 	}
+	if path == "/api/logout" && r.Method == "POST" {
+		var in struct {
+			Role string `json:"role"`
+		}
+		if e := body(r, &in); e != nil {
+			return e
+		}
+		token, e := a.session(r, in.Role)
+		if e != nil {
+			return e
+		}
+		if _, e = a.store.db.Exec("DELETE FROM sessions WHERE id=?", fingerprint([]byte(token))); e != nil {
+			return e
+		}
+		http.SetCookie(w, &http.Cookie{Name: cookieName(in.Role), Value: "", Path: "/demo", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+		send(w, map[string]any{"ok": true})
+		return nil
+	}
 	if path == "/api/login" && r.Method == "POST" {
 		return a.login(w, r)
 	}

@@ -363,3 +363,52 @@ func TestStorageMissingIsNotFakeSuccess(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestLogoutRevokesOnlyCurrentRole(t *testing.T) {
+	a := appForTest(t)
+	token := "test-role-token"
+	id := fingerprint([]byte(token))
+	if e := a.store.put("sessions", id, "retail", Session{"retail", time.Now().Add(time.Hour).Unix()}); e != nil {
+		t.Fatal(e)
+	}
+	r := httptest.NewRequest("POST", "/demo/api/logout", strings.NewReader(`{"role":"retail"}`))
+	r.AddCookie(&http.Cookie{Name: cookieName("retail"), Value: token})
+	w := httptest.NewRecorder()
+	a.ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Fatal(w.Body)
+	}
+	var s Session
+	if e := a.store.get("sessions", id, &s); !errors.Is(e, sql.ErrNoRows) {
+		t.Fatal("session still valid", e)
+	}
+	if _, e := a.session(r, "retail"); e == nil {
+		t.Fatal("revoked token accepted")
+	}
+}
+func TestExistingCoinEndpointUsesGet(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/api/v1/base/list_coins" {
+			t.Error("wrong existing HTTP route", r.Method, r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"code":0,"data":{"list":[]}}`))
+	}))
+	defer srv.Close()
+	m := &HTTPMarket{base: srv.URL, http: srv.Client()}
+	if e := m.Call(context.Background(), "", "base/list_coins", &hi.Pagination{}, &did.ListCoinsResp{}); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestRejectedSubmissionCanRefundButUnknownCannot(t *testing.T) {
+	for _, definite := range []bool{false, true} {
+		a := appForTest(t)
+		o := RetailOrder{ID: newID(), Consumer: "one", RequestUUID: newID(), UnitCents: 199, Quantity: 1, RefundRequested: true, SubmissionRejected: definite}
+		if e := a.store.put("retail_orders", "one:"+o.RequestUUID, "one", o); e != nil {
+			t.Fatal(e)
+		}
+		e := a.finishRetailRefund(context.Background(), o.ID)
+		if (e == nil) != definite {
+			t.Fatal(definite, e)
+		}
+	}
+}

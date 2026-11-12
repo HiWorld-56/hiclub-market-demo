@@ -28,6 +28,10 @@ func openStore(path string) (*Store, error) {
 			return nil, e
 		}
 	}
+	if _, e = db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS retail_order_business_id ON retail_orders(json_extract(payload,'$.id'))"); e != nil {
+		db.Close()
+		return nil, e
+	}
 	if e = os.Chmod(path, 0600); e != nil {
 		db.Close()
 		return nil, e

@@ -7,9 +7,9 @@ const cfg=JSON.parse(fs.readFileSync(path.join(root,'config.json')));
 const expected=profile==='prod'?'https://market-demo.mados.net/demo':'https://product-supplier.hi.lan/demo';
 if(cfg.publicUrl!==expected)throw Error('入口与测试环境不符');
 const dest=path.join(root,'connection-acceptance');fs.mkdirSync(dest,{recursive:true,mode:0o700});
-(async()=>{let browser;try{
+(async()=>{let browser,context;try{
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,ignoreDefaultArgs:['--hide-scrollbars']});
- const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[],proof=[];
+ context=await browser.newContext({viewport:{width:1440,height:1000}});const page=await context.newPage(),errors=[],proof=[];
  page.on('pageerror',e=>errors.push(e.message));
  page.on('framenavigated',f=>{if(new URL(f.url()).searchParams.has('apiKey'))errors.push('敏感设置被原生表单提交到URL')});
  async function settings(){
@@ -73,4 +73,4 @@ const dest=path.join(root,'connection-acceptance');fs.mkdirSync(dest,{recursive:
  const result={passed:true,env:profile,roles:proof,shortWindowSaveReachable:true,mobileNoOverflow:true};
  fs.writeFileSync(path.join(dest,'proof-public.json'),JSON.stringify(result,null,2),{mode:0o600});console.log(JSON.stringify(result));
  await context.close();
- }catch(e){console.error(e.message.split('Call log:')[0]);process.exitCode=1}finally{if(browser)await browser.close()}})();
+ }catch(e){console.error(e.message.split('Call log:')[0]);process.exitCode=1}finally{if(context)for(const role of ['retail',...Object.keys(cfg.suppliers).map(k=>'supplier:'+k)])try{await context.request.post(cfg.publicUrl+'/api/logout',{data:{role},headers:{Origin:new URL(cfg.publicUrl).origin}})}catch{}if(browser)await browser.close()}})();

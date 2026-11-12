@@ -92,7 +92,7 @@ def intro():
  s={'role':'all','link':0,'title':'先看清角色，再看操作','body':['a：消费者，从零售店下单。','b：承销机器人，负责采购付币。','c：供应机器人，负责供货收币。','d：供应链系统，负责实际交付。']}
  im=Image.new('RGBA',(W,H),'white');im.alpha_composite(base(s,True));d=ImageDraw.Draw(im)
  text(d,(55,235),'四个角色，三个明确环节',46)
- rows=[('1','a ↔ b  终端零售','人民币 0.99 元：Demo 模拟成功','#087F73'),('2','b ↔ c  机器人采购','b 向 c 支付 0.000001 APT：真实链上结算','#2563EB'),('3','c ↔ d  供应链履约','认款后向 d 发货；外部法币结算为模拟','#C65316')]
+ rows=[('1','a ↔ b  终端零售','人民币 0.99 元：Demo 模拟成功','#087F73'),('2','b ↔ c  机器人采购','b 向 c 支付 0.000001 APT：真实链上结算','#2563EB'),('3','c ↔ d  供应链履约','认款后由 d 发货；外部法币结算为模拟','#C65316')]
  for i,(n,title,desc,c) in enumerate(rows):
   y=335+i*205
   d.rounded_rectangle((55,y,1385,y+170),radius=20,fill='#F2F5FA',outline=c,width=3)
@@ -121,7 +121,8 @@ for scene in scenes:
  timeline.append({'at':clock,'end':clock+duration,'type':'play','role':scene['role'],'link':scene['link'],'title':scene['title']});clock+=duration;playlist.append(rawout)
  pause=max(scene.get('pauseSeconds',10),min(24,max(14,math.ceil(sum(map(len,scene['body']))/5)+4)))
  png=out/(idx+'-pause.png');frozen(scene).save(png);pauseout=out/(idx+'-pause.mp4')
- run(['ffmpeg','-nostdin','-y','-loop','1','-framerate','25','-i',str(png),'-t',str(pause),*enc,str(pauseout)],idx+'-pause.log')
+ if '--reuse-pauses' not in sys.argv or not pauseout.exists():
+  run(['ffmpeg','-nostdin','-y','-loop','1','-framerate','25','-i',str(png),'-t',str(pause),*enc,str(pauseout)],idx+'-pause.log')
  timeline.append({'at':clock,'end':clock+pause,'type':'pause','role':scene['role'],'link':scene['link'],'title':scene['title'],'body':scene['body'],'continueAt':clock+pause});clock+=pause;playlist.append(pauseout)
  print('rendered scene',scene['index'],scene['role'],scene['link'],flush=True)
 (out/'concat.txt').write_text(''.join("file '"+str(p)+"'\n" for p in playlist))

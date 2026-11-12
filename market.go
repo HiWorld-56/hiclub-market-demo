@@ -18,6 +18,13 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+type MarketError struct {
+	Code    int
+	Message string
+}
+
+func (e *MarketError) Error() string { return fmt.Sprintf("市场拒绝(%d): %s", e.Code, e.Message) }
+
 type Market interface {
 	Call(context.Context, string, string, proto.Message, proto.Message) error
 }
@@ -47,7 +54,13 @@ func (m *HTTPMarket) Call(ctx context.Context, key, path string, in, out proto.M
 	if e != nil {
 		return e
 	}
-	r, e := http.NewRequestWithContext(ctx, "POST", m.base+"/api/v1/"+path, strings.NewReader(string(b)))
+	method := "POST"
+	var body io.Reader = strings.NewReader(string(b))
+	if path == "base/list_coins" {
+		method = "GET"
+		body = nil
+	}
+	r, e := http.NewRequestWithContext(ctx, method, m.base+"/api/v1/"+path, body)
 	if e != nil {
 		return e
 	}
@@ -73,7 +86,7 @@ func (m *HTTPMarket) Call(ctx context.Context, key, path string, in, out proto.M
 		return fmt.Errorf("市场响应无效 HTTP%d", resp.StatusCode)
 	}
 	if env.Code != 0 {
-		return fmt.Errorf("市场拒绝(%d): %s", env.Code, env.Message)
+		return &MarketError{env.Code, env.Message}
 	}
 	if resp.StatusCode != 200 || len(env.Data) == 0 {
 		return fmt.Errorf("市场响应不完整 HTTP%d", resp.StatusCode)

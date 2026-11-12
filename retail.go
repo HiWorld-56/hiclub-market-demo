@@ -21,19 +21,20 @@ type CatalogItem struct {
 	Enabled   bool   `json:"enabled"`
 }
 type RetailOrder struct {
-	ID              string `json:"id"`
-	Consumer        string `json:"consumer"`
-	RequestUUID     string `json:"requestUuid"`
-	ProductID       string `json:"productId"`
-	Quantity        int64  `json:"quantity"`
-	UnitCents       int64  `json:"unitCents"`
-	CreatedAt       int64  `json:"createdAt"`
-	Submission      []byte `json:"submission"`
-	Group           []byte `json:"group,omitempty"`
-	RetailPaid      bool   `json:"retailPaid"`
-	RefundRequested bool   `json:"refundRequested"`
-	RetailRefunded  bool   `json:"retailRefunded"`
-	LastError       string `json:"lastError,omitempty"`
+	ID                 string `json:"id"`
+	Consumer           string `json:"consumer"`
+	RequestUUID        string `json:"requestUuid"`
+	ProductID          string `json:"productId"`
+	Quantity           int64  `json:"quantity"`
+	UnitCents          int64  `json:"unitCents"`
+	CreatedAt          int64  `json:"createdAt"`
+	Submission         []byte `json:"submission"`
+	Group              []byte `json:"group,omitempty"`
+	RetailPaid         bool   `json:"retailPaid"`
+	RefundRequested    bool   `json:"refundRequested"`
+	RetailRefunded     bool   `json:"retailRefunded"`
+	SubmissionRejected bool   `json:"submissionRejected"`
+	LastError          string `json:"lastError,omitempty"`
 }
 type Checkout struct {
 	RequestUUID string          `json:"requestUuid"`
@@ -179,6 +180,9 @@ func (a *App) checkout(ctx context.Context, consumer string, in Checkout) (*Reta
 	return a.submit(ctx, id, order)
 }
 func (a *App) submit(ctx context.Context, id string, o *RetailOrder) (*RetailOrder, error) {
+	if o.RetailRefunded {
+		return nil, errors.New("零售单已退款，不能再次采购")
+	}
 	if e := a.store.fiat("retail", o.ID, "retail-receipt", o.UnitCents*o.Quantity); e != nil {
 		return nil, e
 	}
@@ -196,6 +200,13 @@ func (a *App) submit(ctx context.Context, id string, o *RetailOrder) (*RetailOrd
 	group := &pb.ProductPurchaseGroup{}
 	if e := a.market.Call(ctx, a.cfg.Retail.APIKey, "product_trade/submit", &in, group); e != nil {
 		o.LastError = e.Error()
+		var rejected *MarketError
+		if errors.As(e, &rejected) {
+			switch rejected.Code {
+			case 3, 5, 7, 9, 16:
+				o.SubmissionRejected = true
+			}
+		}
 		if save := a.store.put("retail_orders", id, o.Consumer, o); save != nil {
 			return nil, save
 		}
@@ -203,6 +214,7 @@ func (a *App) submit(ctx context.Context, id string, o *RetailOrder) (*RetailOrd
 	}
 	o.Group = encode(group)
 	o.LastError = ""
+	o.SubmissionRejected = false
 	if e := a.store.put("retail_orders", id, o.Consumer, o); e != nil {
 		return nil, e
 	}
@@ -316,7 +328,14 @@ func (a *App) finishRetailRefund(ctx context.Context, id string) error {
 		return errors.New("消费者未申请退款")
 	}
 	if len(o.Group) == 0 {
-		return errors.New("采购提交结果未知，请先恢复原请求")
+		if !o.SubmissionRejected {
+			return errors.New("采购提交结果未知，请先恢复原请求")
+		}
+		if e = a.store.fiat("retail", o.ID, "retail-refund", o.UnitCents*o.Quantity); e != nil {
+			return e
+		}
+		o.RetailRefunded = true
+		return a.store.put("retail_orders", key, o.Consumer, o)
 	}
 	var group pb.ProductPurchaseGroup
 	if e = decode(o.Group, &group); e != nil {

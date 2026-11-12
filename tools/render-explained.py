@@ -16,7 +16,7 @@ def wrap(draw,text,n,width):
  lines=[];line=''
  for ch in text:
   if ch=='\n':lines.append(line);line='';continue
-  if line and draw.textlength(line+ch,font=font(n))>width:lines.append(line);line=ch
+  if line and ch not in '，。；：、！？）」』' and draw.textlength(line+ch,font=font(n))>width:lines.append(line);line=ch
   else:line+=ch
  if line:lines.append(line)
  return lines

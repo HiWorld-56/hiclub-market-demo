@@ -16,7 +16,12 @@ function req(url,body,headers={}){
 }
 const api=(p,body,role)=>req(base+'/api'+p,body,role?{Cookie:cookies[role]}:{});
 const hold=ms=>page.waitForTimeout(ms||1800);
-async function click(loc){await loc.scrollIntoViewIfNeeded();const b=await loc.boundingBox();if(b)await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:12});await hold(300);await loc.click()}
+async function click(loc){
+ for(let attempt=0;attempt<4;attempt++){
+  try{await loc.waitFor({state:'visible'});await loc.scrollIntoViewIfNeeded();const b=await loc.boundingBox();if(b)await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:12});await loc.click();return}
+  catch(e){if(attempt===3||!e.message.includes('not attached'))throw e;await hold(200)}
+ }
+}
 async function post(p,action,isClub=false){const url=isClub?'https://hiclub.hi.lan/api/v1/'+p:base+'/api'+p;const pending=page.waitForResponse(r=>{const u=new URL(r.url()),expected=new URL(url);return u.pathname===expected.pathname&&r.request().method()==='POST'&&(isClub?['hiclub.hi.lan','hiclub-http-api.hi.lan'].includes(u.hostname):u.hostname===expected.hostname)});await action();const x=await (await pending).json();if(x.error||x.code)throw Error(x.error||x.message);return x.data===undefined?x:x.data}
 async function tab(name){await click(page.getByRole('button',{name,exact:true}));await page.locator('.tabs button.active').filter({hasText:name}).waitFor();await hold()}
 async function start(role,link,title,body,url,options={}){
@@ -72,6 +77,7 @@ async function purchase(){
  row=page.locator('tbody tr').filter({hasText:state.productId});await row.waitFor();await anchor(page.locator('h1'),'d：供应链自己的后台');await finish();
  }
 
+ if(!scenes.some(s=>s.index===2)){
  await start('c',3,'c 的商品库：确认入库并挂牌',[
   '切换到 HiClub 中 c 的商品库。',
   '右上机器人ID、摊主名称都指向 c。',
@@ -81,6 +87,7 @@ async function purchase(){
  row=page.locator('.el-table__body tr').filter({hasText:state.productId});await row.waitFor();
  await post('product_market/publish',()=>click(row.getByRole('button',{name:'上架',exact:true})),true);
  await anchor(page.locator('.tab_right'),'c：本页机器人ID');await anchor(row.locator('td').nth(3),'c：供货摊主 '+c.name);await finish();
+ }
 
  await start('b',2,'b 从 c 找货并加入零售店',[
   '当前由经营者管理机器人 b「'+b.name+'」。',

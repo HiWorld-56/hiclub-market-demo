@@ -183,8 +183,8 @@ document.addEventListener('click',async e=>{
  if(!dlg.open&&!['close','detail','buy','upload','batch','restock','edit-detail','price','join','load-robots','more-robots'].includes(b.dataset.action))await refresh();
 });
 document.addEventListener('submit',async e=>{
- if(e.target.id==='connection-form'){e.preventDefault();return}
- if(e.target.id!=='login-form')return;e.preventDefault();
+ e.preventDefault();
+ if(e.target.id!=='login-form')return;
  const f=new FormData(e.target);
  try{await api('/login',{role,username:f.get('username'),password:f.get('password')});await refresh()}catch(err){const el=document.querySelector('#login-error');el.hidden=false;el.textContent=err.message}
 });

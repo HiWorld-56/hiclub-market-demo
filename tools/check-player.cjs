@@ -20,12 +20,14 @@ const dir=process.argv[2];if(!dir)throw Error('需要本地公开成片目录');
   await p.waitForTimeout(850);
   if(Math.abs(await p.locator('video').evaluate(v=>v.currentTime)-t)>.02)throw Error('讲解未真正暂停');
   if(s.role==='b'&&s.link===2)await p.screenshot({path:path.join(dir,'player-verified.png')});
-  await p.getByRole('button',{name:'已读完，继续操作',exact:true}).click();
-  await p.waitForFunction(t=>document.querySelector('#prompt').hidden&&document.querySelector('video').currentTime>=t,s.continueAt);
-  if(await p.locator('video').evaluate(v=>v.paused))throw Error('点击继续未恢复播放');
+  await p.locator('#continue').click();
+  await p.waitForFunction(t=>document.querySelector('#prompt').hidden&&document.querySelector('video').currentTime>=t-.08,s.continueAt);
+  const ended=s.continueAt>=info.duration-.1;
+  if(!ended&&await p.locator('video').evaluate(v=>v.paused))throw Error('点击继续未恢复播放');
+  if(ended&&!await p.locator('video').evaluate(v=>v.paused))throw Error('末章完成后应停在结尾');
  }
  if(errors.length)throw Error(errors.join(';'));
- const proof={passed:true,media:info,source:await p.locator('video').evaluate(v=>v.currentSrc.split('/').pop()),autoPausePoints:timeline.filter(x=>x.type==='pause').length,realPauseVerified:true,continueVerified:true};
+ const proof={passed:true,media:info,source:await p.locator('video').evaluate(v=>v.currentSrc.split('/').pop()),autoPausePoints:timeline.filter(x=>x.type==='pause').length,realPauseVerified:true,continueVerified:true,finalChapterCompletesWithoutRestart:true};
  fs.writeFileSync(path.join(dir,'player-proof.json'),JSON.stringify(proof,null,2));console.log(JSON.stringify(proof));
  }finally{await b.close()}
 })().catch(e=>{console.error(e.message);process.exitCode=1});

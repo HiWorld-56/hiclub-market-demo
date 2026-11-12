@@ -3,7 +3,7 @@ const app=document.querySelector('#app'),dlg=document.querySelector('#dialog'),d
 const base='/demo/api',path=location.pathname;
 const provider=path.startsWith('/demo/supplier/')?path.split('/').filter(Boolean)[2]:null;
 const role=provider?'supplier:'+provider:path==='/demo/retail'?'retail':null;
-let tab=role?'products':'catalog',page=1,coins=[],data=[],catalog=[],busy=false,stall='';
+let tab=role?'products':'catalog',page=1,coins=[],data=[],catalog=[],busy=false,stall='',connection=null,connectionRobots=[],connectionPage=1,connectionHasMore=false;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=c=>'¥'+(Number(c)/100).toFixed(2);
 const help=t=>'<span class="help" title="'+esc(t)+'" tabindex="0">!</span>';
@@ -33,10 +33,12 @@ async function refresh(){
   if(!role){if(path==='/demo/'||path==='/demo'){landing();return}
    if(tab==='catalog'){catalog=await api('/shop/catalog');renderShop()}else{data=await api('/shop/orders?page='+page);renderOrders(false)}
   }else if(provider){
-   const me=await api('/supplier/'+provider+'/me');stall=me.stall;
+   const me=await api('/supplier/'+provider+'/me');connection=me;stall=me.stall?.name||me.stall?.did||me.stallRef||'';
+ if(!me.configured||tab==='settings'){tab='settings';renderConnection();return}
    data=await api('/supplier/'+provider+'/'+(tab==='products'?'products':tab==='orders'?'jobs':'fiat')+'?page='+page);renderSupplier()
   }else{
-   const me=await api('/retail/me');stall=me.stall;
+   const me=await api('/retail/me');connection=me;stall=me.stall?.name||me.stall?.did||me.stallRef||'';
+ if(!me.configured||tab==='settings'){tab='settings';renderConnection();return}
    if(tab==='products')data=await api('/retail/search?page='+page+'&keyword='+encodeURIComponent(sessionStorage.getItem('demo-search')||''));
    else data=await api('/retail/'+(tab==='orders'?'orders':tab==='catalog'?'catalog':'fiat')+'?page='+page);
    renderRetail()
@@ -44,6 +46,39 @@ async function refresh(){
   scrollTo(0,y)
  }catch(e){if(/请先登录|会话已过期/.test(e.message)){login()}else{toast(e.message);if(!app.querySelector('main'))shell('<div class="problem">'+esc(e.message)+'</div>')}}
 }
+const connectionBase=()=>provider?'/supplier/'+provider:'/retail';
+function connectionOptions(list,current=''){
+ return '<option value="">选择本人的硬件机器人</option>'+list.map(v=>'<option value="'+esc(v.did)+'" '+(v.did===current?'selected':'')+'>'+esc(v.name||v.did)+' · '+esc(v.did)+'</option>').join('')
+}
+function renderConnection(){
+ const current=connection?.stall?.did||connection?.stallRef||'';
+ connectionRobots=connection?.stall?[connection.stall]:[];
+ const options=connectionRobots.length?connectionOptions(connectionRobots,current):'<option value="'+esc(current)+'">'+(current?esc(current):'先验证用户API Key')+'</option>';
+ shell(heading('连接设置'+help('使用本人HiClub用户API Key，机器人只从本人名下选择。不会保存到浏览器；已保存的密钥不会回显。'),(connection?.configured?action('back-business','返回经营'):'')+action('logout','退出登录'))+
+ '<div class="panel"><form id="connection-form"><div class="field"><label for="connection-key">HiClub 用户 API Key '+help('在HiClub左侧“API Key 管理”创建本人凭据。留空可继续使用已配置的密钥。')+'</label><input id="connection-key" name="apiKey" type="password" autocomplete="new-password" spellcheck="false" '+(connection?.keyConfigured?'placeholder="已配置，留空保持原密钥"':'required placeholder="粘贴本人用户API Key"')+'></div><div class="actions">'+action('load-robots','验证并加载我的机器人')+'<a target="_blank" rel="noopener" href="'+(window.demoEnvironment==='生产演示'?'https://hiclub.mados.net':'https://hiclub.hi.lan')+'">打开 HiClub ↗</a></div><div class="field"><label for="connection-stall">'+(provider?'供货机器人 c':'承销机器人 b')+'</label><select id="connection-stall" name="stall" required>'+options+'</select></div><div class="actions">'+action('more-robots','加载更多机器人','','disabled')+'</div><div id="connection-error" class="problem" role="status"></div><div class="actions">'+action('save-connection','保存配置','','primary')+badge(connection?.configured?'已配置':'待配置',connection?.configured?'good':'warn')+'</div></form></div>')
+}
+async function connectionAction(a){
+ if(a==='settings'){tab='settings';await refresh();return true}
+ if(a==='back-business'){tab='products';await refresh();return true}
+ if(!['load-robots','more-robots','save-connection'].includes(a))return false;
+ const f=document.querySelector('#connection-form'),v=Object.fromEntries(new FormData(f).entries());
+ document.querySelector('#connection-error').textContent='';
+ if(a==='save-connection'){
+  if(!f.reportValidity())return true;
+  await api(connectionBase()+'/connection',{apiKey:v.apiKey,stall:v.stall});
+  f.reset();connectionRobots=[];tab='products';toast('连接配置已保存');return true
+ }
+ if(!f.elements.apiKey.checkValidity()){f.elements.apiKey.reportValidity();return true}
+ const next=a==='more-robots'?connectionPage+1:1;
+ const result=await api(connectionBase()+'/robots',{apiKey:v.apiKey,page:next});
+ connectionPage=next;connectionHasMore=result.hasMore;
+ connectionRobots=a==='more-robots'?connectionRobots.concat(result.robots):result.robots;
+ f.elements.stall.innerHTML=connectionOptions(connectionRobots,v.stall);
+ document.querySelector('[data-action=more-robots]').disabled=!result.hasMore;
+ if(!connectionRobots.length)document.querySelector('#connection-error').textContent='没有查到本人名下的硬件机器人';
+ return true
+}
+
 function landing(){shell('<div class="hero landing"><div><div class="eyebrow">HICLUB · PRODUCT MARKET DEMO</div><h1>一笔订单，连起整条供销链。</h1><div class="tagline">终端零售 · 机器人采购 · 供应链交付</div></div><div class="hero-mark">a → d</div></div><div class="grid">'+[['shop','01','终端零售店','浏览商品与下单'],['retail','02','承销运营','选品、定价与采购'],['supplier/a','03','供应链 A','商品、补货与交付'],['supplier/b','04','供应链 B','多供应链独立经营']].map(([url,n,title,sub])=>'<a class="card role-card" href="/demo/'+url+'"><span class="roleicon">'+n+'</span><div><h2>'+title+'</h2><div class="muted">'+sub+' →</div></div></a>').join('')+'</div>')}
 function renderShop(){shell('<div class="hero"><div><div class="eyebrow">CURATED BY YOUR ROBOT</div><h1>发现好物，让机器人安排好一切。</h1>'+badge('人民币模拟支付 · 采购代币真实结算')+'</div><div class="hero-mark">Hi.</div></div>'+tabs([['catalog','逛一逛'],['orders','我的订单']])+(catalog.length?'<div class="grid">'+catalog.map((v,i)=>{const l=v.listing,p=l?.product;return '<article class="card">'+image(p?.info?.images?.[0]?.url,'product-image')+'<div class="card-body"><div class="statusrow">'+badge(type(l?.fulfillment?.type))+(l?.purchasable?badge('可售 '+l.availableQuantity,'good'):badge('暂不可售','warn'))+'</div><h3>'+esc(p?.info?.name||v.productId)+'</h3><div class="muted">由 '+esc(l?.stall?.name||'机器人摊位')+' 供货</div><div class="price">'+money(v.unitCents)+' <small>/ 件</small></div>'+action('detail','查看商品',i,'primary')+'</div></article>'}).join('')+'</div>':'<div class="empty">店家正在选品，稍后再来看看。</div>'))}
 function progress(p){const s=short(p.status),f=p.fulfillment;return '<div class="progress-panel"><div class="statusrow">'+badge(label(p.status),['COMPLETE','REFUNDED'].includes(s)?'good':'warn')+'</div>'+(f?'<div class="muted">'+esc(label(f.status))+'</div>':'')+(f?.shipment?'<div>'+esc(f.shipment.carrier)+' · '+esc(f.shipment.trackingNumber)+'</div>':'')+(f?.reason?'<div class="muted">'+esc(f.reason)+'</div>':'')+(p.payment?'<div class="muted">采购：'+esc(p.line?.total?.amount)+' '+esc(p.line?.total?.coin?.name)+'</div>'+idline(p.payment.txHash||p.payment.reason||''):'')+(p.refund?.txHash?'<div class="muted">退款链上记录</div>'+idline(p.refund.txHash):'')+'</div>'}
@@ -62,7 +97,7 @@ function renderRetail(){
  }else if(tab==='orders'){content=renderOrders(true)}
  else if(tab==='fiat'){content=fiatTable(data)}
  else{content='<div class="panel"><div class="table-wrap"><table><thead><tr><th>平台商品ID</th><th>本店零售价</th><th>状态</th><th>操作</th></tr></thead><tbody>'+data.map(c=>'<tr><td>'+idline(c.productId)+'</td><td>'+money(c.unitCents)+'</td><td>'+badge(c.enabled?'在售':'停售',c.enabled?'good':'')+'</td><td>'+action('price','调整零售价',c.productId)+'</td></tr>').join('')+'</tbody></table></div></div>'+pager(data.length)}
- shell(heading('承销运营'+help('此店由绑定的机器人承销与采购，用户凭据只代表经营者本人。'),action('refresh','刷新')+action('logout','退出登录')+'<a href="/demo/shop">打开零售店 ↗</a>')+'<div class="kpis"><span>采购摊位</span><span class="mono">'+esc(stall)+'</span>'+badge('采购使用真实代币','warn')+'</div>'+tabs([['products','市场选品'],['catalog','零售在售'],['orders','零售与采购订单'],['fiat','模拟法币账']])+content)
+ shell(heading('承销运营'+help('此店由绑定的机器人承销与采购，用户凭据只代表经营者本人。'),action('settings','连接设置')+action('refresh','刷新')+action('logout','退出登录')+'<a href="/demo/shop">打开零售店 ↗</a>')+'<div class="kpis"><span>采购摊位</span><span class="mono">'+esc(stall)+'</span>'+badge('采购使用真实代币','warn')+'</div>'+tabs([['products','市场选品'],['catalog','零售在售'],['orders','零售与采购订单'],['fiat','模拟法币账']])+content)
 }
 function renderSupplier(){
  let content='';
@@ -70,7 +105,7 @@ function renderSupplier(){
   content='<div class="panel"><div class="table-wrap"><table><thead><tr><th>商品</th><th>供货报价</th><th>市场库存</th><th>模拟法币单价</th><th>操作</th></tr></thead><tbody>'+data.map(v=>{if(!v.item)return '<tr><td colspan="5" class="problem">'+esc(v.problem)+'</td></tr>';const p=v.item.product,s=v.item.stock;return '<tr><td>'+productCell(p)+'<div class="muted">Custom ID：'+esc(p.info?.customId||'—')+'</div></td><td>'+esc(p.info?.pricing?.digital?.amount)+' '+esc(p.info?.pricing?.digital?.coin?.name)+'<div class="muted">'+type(v.item.fulfillment?.type)+'</div></td><td><strong>可售 '+esc(s?.available??'未配置')+'</strong><div class="muted">预占 '+esc(s?.held||0)+' · 待发 '+esc(s?.allocated||0)+' · 出库 '+esc(s?.shipped||0)+'</div></td><td>'+money(v.supplyCents)+'</td><td><div class="actions">'+action('publish','挂牌',p.id)+action('restock','补货',p.id)+action('edit-detail','详情',p.id)+'</div></td></tr>'}).join('')+'</tbody></table></div>'+(!data.length?'<div class="empty">上传第一件供货商品。</div>':'')+'</div>'+pager(data.length)
  }else if(tab==='fiat'){content=fiatTable(data)}
  else{content=(data.length?data.map(j=>{if(!j.order)return '<div class="problem">'+esc(j.problem)+'</div>';const o=j.order,s=short(j.fulfillment?.status);return '<article class="order"><div class="order-top"><div><strong>'+esc(o.line?.product?.info?.name)+'</strong>'+idline(o.id)+'</div>'+badge(j.stopped?'交付已停止':label(j.fulfillment?.status),j.stopped?'red':'good')+'</div><div class="order-grid"><div><div>采购摊位：'+esc(o.buyer?.name)+'</div><div>数量：'+o.line?.quantity+' · 代币：'+esc(o.line?.total?.amount)+' '+esc(o.line?.total?.coin?.name)+'</div><div>模拟法币结算：'+money(j.supplyCents)+'</div>'+idline(o.payment?.txHash)+'</div><div><strong>收件信息</strong><div>'+esc(o.target?.digital?.email||[o.target?.physical?.name,o.target?.physical?.phone,o.target?.physical?.country,o.target?.physical?.region,o.target?.physical?.address].filter(Boolean).join(' · '))+'</div>'+progress({status:o.status,fulfillment:j.fulfillment})+'</div></div>'+(j.problem?'<div class="problem">'+esc(j.problem)+'</div>':'')+'<div class="actions">'+(!j.stopped&&s==='ACCEPTED'?(o.line?.fulfillment?.type==='PRODUCT_DELIVERY_TYPE_PHYSICAL'?action('ship','模拟实物发货',o.id,'primary'):action('digital','投递演示数字商品',o.id,'primary')):'')+(!j.stopped&&s==='SHIPPED'?action('complete','模拟签收完成',o.id,'primary'):'')+(short(o.status)==='REFUND_REQUESTED'?action('approve-refund','停止交付并同意退款',o.id,'danger'):'')+(j.problem?action('report','重试原交付报告',o.id):'')+'</div></article>'}).join(''):'<div class="empty">市场认款后，供货订单会自动到达这里。</div>')+pager(data.length)}
- shell(heading('供应链 '+esc(provider.toUpperCase()),tab==='products'?action('upload','＋ 上传商品','','primary')+action('batch','批量上传')+action('logout','退出登录'):action('refresh','刷新状态')+action('logout','退出登录'))+'<div class="kpis"><span>供货摊位</span><span class="mono">'+esc(stall)+'</span>'+badge('法币模拟结算','warn')+'</div>'+tabs([['products','供货商品'],['orders','交付订单'],['fiat','模拟法币账']])+content)
+ shell(heading('供应链 '+esc(provider.toUpperCase()),action('settings','连接设置')+(tab==='products'?action('upload','＋ 上传商品','','primary')+action('batch','批量上传')+action('logout','退出登录'):action('refresh','刷新状态')+action('logout','退出登录')))+'<div class="kpis"><span>供货摊位</span><span class="mono">'+esc(stall)+'</span>'+badge('法币模拟结算','warn')+'</div>'+tabs([['products','供货商品'],['orders','交付订单'],['fiat','模拟法币账']])+content)
 }
 async function detail(index){
  const v=catalog[index],l=v.listing;if(!l)return toast('商品暂不可用');
@@ -88,6 +123,7 @@ function uploadForm(batch=false){
 }
 async function runAction(el){
  const a=el.dataset.action,id=el.dataset.id;
+ if(await connectionAction(a))return;
  if(a==='close'){dlg.close();return}
  if(a==='logout'){await api('/logout',{role});login();return}
  if(a==='refresh'){await refresh();return}
@@ -141,10 +177,10 @@ document.addEventListener('click',async e=>{
  const t=e.target.closest('[data-tab]');if(t){tab=t.dataset.tab;page=1;await refresh();return}
  const b=e.target.closest('[data-action]');if(!b||b.disabled||busy)return;
  busy=true;b.disabled=true;
- try{await runAction(b)}catch(err){if(dlg.open)document.querySelector('#form-error').textContent=err.message;else toast(err.message)}
- finally{busy=false;b.disabled=false}
+ try{await runAction(b)}catch(err){if(dlg.open)document.querySelector('#form-error').textContent=err.message;else if(document.querySelector('#connection-error'))document.querySelector('#connection-error').textContent=err.message;else toast(err.message)}
+ finally{busy=false;b.disabled=b.dataset.action==='more-robots'?!connectionHasMore:false}
  // refresh在操作锁释放后执行，保留用户当前滚动位置。
- if(!dlg.open&&!['close','detail','buy','upload','batch','restock','edit-detail','price','join'].includes(b.dataset.action))await refresh();
+ if(!dlg.open&&!['close','detail','buy','upload','batch','restock','edit-detail','price','join','load-robots','more-robots'].includes(b.dataset.action))await refresh();
 });
 document.addEventListener('submit',async e=>{
  if(e.target.id!=='login-form')return;e.preventDefault();
@@ -155,3 +191,10 @@ document.addEventListener('change',e=>{if(e.target.name==='kind'){const f=e.targ
 document.querySelectorAll('nav a').forEach(a=>{if(a.getAttribute('href')===path)a.classList.add('active')});
 (async()=>{try{const m=await api('/meta');window.demoVersion=m.version;window.demoEnvironment=m.env==='prod'?'生产演示':'开发演示';document.querySelector('#environment').textContent=window.demoEnvironment;if(!role&&path==='/demo/shop')await api('/shop/session',{});await refresh()}catch(e){toast(e.message)}})();
 setInterval(()=>{if(tab==='orders'&&!dlg.open&&!busy&&!document.hidden)refresh()},15000);
+
+document.addEventListener('input',e=>{
+ if(e.target.id==='connection-key'){
+  connectionRobots=[];connectionPage=1;
+  document.querySelector('#connection-stall').innerHTML=connectionOptions([]);
+ }
+});

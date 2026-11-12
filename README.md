@@ -1,6 +1,6 @@
 # HiClub 商品交易闭环 Demo
 
-候选版 0.1.0-dev5。两个第三方系统：终端零售店（含承销渠道服务端）、供应链后台/标准回调。
+候选版 0.1.0-dev6。两个第三方系统：终端零售店（含承销渠道服务端）、供应链后台/标准回调。
 独立仓库：`gitea@git.hi.lan:HiWorld-56/hiclub-market-demo.git`。
 
 ## 开发入口
@@ -85,3 +85,11 @@ MP4在Mini Downloads/HiClub商品市场演示/；原始WebM、消费者私有状
 生产秘密位于s20的~/deploy/product-market-demo/secrets/config.json，0600；持久数据为同目录data/，0700。配置schema与开发相同，市场URL精确为https://hiclub-http-api.mados.net，publicUrl为https://market-demo.mados.net/demo，database为/data/demo.db，CAFile可空以使用系统CA。scripts/backup.sh使用SQLite一致性backup，包含WAL中的已提交数据，备份0600且不自动删除历史。
 
 法币继续模拟成功；机器人代币采购/退款仍为真实钱包动作，明确逐笔确认。实物模拟物流，数字商品为Demo收件箱；面向合作伙伴的说明必须写明这两点。多个独立合作伙伴使用独立实例/账号/数据；当前不是自助多租户开户平台。
+
+## 用户自行配置机器人
+
+首次部署只需要经营登录账号与回调凭据，可将HiClub apiKey、stall同时留空；服务仍能正常启动，交易入口在配置前拒绝执行。Mac mini执行scripts/bootstrap-config.py可生成独立生产登录账号，文件只保存在Mini私有目录与Downloads/HiClub商品市场演示/生产测试账号.txt，不输出密码。
+
+承销运营、供应链A/B登录后均有“连接设置”。用户输入本人USER_API，点击“验证并加载我的机器人”，选择本人硬件摊位并保存；列表和保存分别复用既有Agent.List，任填他人DID、软件机器人或跨角色设置均不能通过。密钥只保存在服务端0600数据库connections表和私有备份，不回显、不进入浏览器存储。按需更新同一摊位的凭据；有历史商品/订单或未知上传请求时禁止将该经营角色改挂另一摊位。
+
+既有私有config中的连接继续有效；页面保存的连接按角色覆盖它，重启从数据库恢复。账户登录口令及供应链回调授权仍由独立私有部署配置管理。后台每次市场操作继续复验当前用户/机器人关系；Demo不是另一套身份或交易授权来源。

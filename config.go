@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-var version = "0.1.0-dev5"
+var version = "0.1.0-dev6"
 
 type Operator struct {
 	Username      string `json:"username"`
@@ -45,14 +45,14 @@ func loadConfig(path string) (Config, error) {
 	if e != nil {
 		return c, e
 	}
-	if c.Listen == "" || c.Database == "" || c.Retail.Stall == "" || len(c.Suppliers) == 0 {
+	if c.Listen == "" || c.Database == "" || len(c.Suppliers) == 0 {
 		return c, errors.New("配置缺少入口、数据库或摊位")
 	}
 	if e = c.validateEnvironment(); e != nil {
 		return c, e
 	}
 	valid := func(o Operator) bool {
-		return len(o.Password) >= 20 && len(o.APIKey) > 20 && o.Stall != "" && o.Username != ""
+		return len(o.Password) >= 20 && o.Username != "" && ((o.APIKey == "" && o.Stall == "") || (len(o.APIKey) > 20 && o.Stall != ""))
 	}
 	if !valid(c.Retail) {
 		return c, errors.New("零售操作凭据无效")

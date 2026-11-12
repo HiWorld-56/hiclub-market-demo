@@ -48,7 +48,7 @@ type SupplierJob struct {
 }
 
 func (a *App) upload(ctx context.Context, provider string, in UploadInput) ([]any, error) {
-	cfg := a.cfg.Suppliers[provider]
+	cfg := a.operator("supplier:" + provider)
 	if !validUUID(in.RequestUUID) || len(in.Products) < 1 || len(in.Products) > 100 {
 		return nil, errors.New("一次上传1至100件，请提供固定UUID")
 	}
@@ -151,7 +151,7 @@ func (a *App) supplierDetail(provider, id string) (*pb.ProductDetail, error) {
 	return d, e
 }
 func (a *App) callback(ctx context.Context, provider string, in *pb.SupplierRequest) (*pb.SupplierResponse, error) {
-	cfg := a.cfg.Suppliers[provider]
+	cfg := a.operator("supplier:" + provider)
 	if in.GetRequestId() == "" {
 		return nil, errors.New("缺少请求ID")
 	}
@@ -229,7 +229,7 @@ func (a *App) deliver(ctx context.Context, provider, id, action string) error {
 	if e := a.store.get("supplier_jobs", id, &j); e != nil || j.Provider != provider {
 		return errors.New("履约任务不存在或无权访问")
 	}
-	cfg := a.cfg.Suppliers[provider]
+	cfg := a.operator("supplier:" + provider)
 	o, e := a.getOrder(ctx, cfg.APIKey, id)
 	if e != nil {
 		return e
@@ -309,7 +309,7 @@ func (a *App) report(ctx context.Context, j *SupplierJob) error {
 		return e
 	}
 	out := &pb.ProductPurchaseOrder{}
-	e := a.market.Call(ctx, a.cfg.Suppliers[j.Provider].APIKey, "product_trade/report_fulfillment", &pb.ProductFulfillmentReport{OrderId: proto.String(j.ID), Fulfillment: r}, out)
+	e := a.market.Call(ctx, a.operator("supplier:"+j.Provider).APIKey, "product_trade/report_fulfillment", &pb.ProductFulfillmentReport{OrderId: proto.String(j.ID), Fulfillment: r}, out)
 	j.LastError = ""
 	if e != nil {
 		j.LastError = e.Error()
@@ -320,7 +320,7 @@ func (a *App) report(ctx context.Context, j *SupplierJob) error {
 	return e
 }
 func (a *App) syncSupplierRefund(ctx context.Context, provider string, j *SupplierJob) (*pb.ProductPurchaseOrder, error) {
-	p, e := a.getOrder(ctx, a.cfg.Suppliers[provider].APIKey, j.ID)
+	p, e := a.getOrder(ctx, a.operator("supplier:"+provider).APIKey, j.ID)
 	if e != nil {
 		return nil, e
 	}

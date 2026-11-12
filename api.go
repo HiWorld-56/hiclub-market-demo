@@ -64,6 +64,10 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 		return nil
 	}
 	if path == "/api/shop/catalog" && r.Method == "GET" {
+		if !a.operator("retail").ready() {
+			send(w, []any{})
+			return nil
+		}
 		out, e := a.catalog(ctx)
 		if e != nil {
 			return e
@@ -72,6 +76,9 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 		return nil
 	}
 	if path == "/api/shop/detail" && r.Method == "GET" {
+		if !a.operator("retail").ready() {
+			return errors.New("零售店尚未配置机器人")
+		}
 		id, e := mustID(r)
 		if e != nil {
 			return e
@@ -81,7 +88,7 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			return errors.New("商品不在本店出售")
 		}
 		out := &pb.ProductDetail{}
-		if e = a.market.Call(ctx, a.cfg.Retail.APIKey, "product_supply/get_detail", &pb.GetProductReq{Id: proto.String(id)}, out); e != nil {
+		if e = a.market.Call(ctx, a.operator("retail").APIKey, "product_supply/get_detail", &pb.GetProductReq{Id: proto.String(id)}, out); e != nil {
 			return e
 		}
 		send(w, wire(out))
@@ -93,6 +100,9 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			return e
 		}
 		consumer := fingerprint([]byte(token))
+		if !a.operator("retail").ready() {
+			return errors.New("零售店尚未配置机器人")
+		}
 		switch path {
 		case "/api/shop/checkout":
 			if r.Method != "POST" {
@@ -161,7 +171,7 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 				return e
 			}
 			for _, p := range group.Orders {
-				current, e := a.getOrder(ctx, a.cfg.Retail.APIKey, p.GetId())
+				current, e := a.getOrder(ctx, a.operator("retail").APIKey, p.GetId())
 				if e != nil {
 					return e
 				}
@@ -183,9 +193,17 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 		if _, e := a.session(r, "retail"); e != nil {
 			return e
 		}
+		if path == "/api/retail/connection" || path == "/api/retail/robots" {
+			return a.serveConnection(w, r, "retail", strings.TrimPrefix(path, "/api/retail/"))
+		}
+		if path == "/api/retail/me" {
+			send(w, a.connectionView("retail"))
+			return nil
+		}
+		if !a.operator("retail").ready() {
+			return errors.New("请先配置HiClub用户API Key与机器人摊位")
+		}
 		switch path {
-		case "/api/retail/me":
-			send(w, map[string]any{"stall": a.cfg.Retail.Stall, "role": "retail"})
 		case "/api/retail/search":
 			keyword := r.URL.Query().Get("keyword")
 			in := &pb.SearchProductListingsReq{Pagination: &hi.Pagination{Page: proto.Int32(int32(pageOffset(r)/20 + 1)), Limit: proto.Int32(20)}}
@@ -193,7 +211,7 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 				in.Keyword = proto.String(keyword)
 			}
 			out := &pb.ListProductListingsResp{}
-			if e := a.market.Call(ctx, a.cfg.Retail.APIKey, "product_market_directory/search_listings", in, out); e != nil {
+			if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_market_directory/search_listings", in, out); e != nil {
 				return e
 			}
 			send(w, wire(out))
@@ -208,7 +226,7 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 				return e
 			}
 			out := &pb.ProductDistributionAgreement{}
-			if e := a.market.Call(ctx, a.cfg.Retail.APIKey, "product_distribution/join", &pb.JoinProductDistributionReq{Reseller: proto.String(a.cfg.Retail.Stall), ProductId: proto.String(in.ID)}, out); e != nil {
+			if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_distribution/join", &pb.JoinProductDistributionReq{Reseller: proto.String(a.operator("retail").Stall), ProductId: proto.String(in.ID)}, out); e != nil {
 				return e
 			}
 			send(w, wire(out))
@@ -272,7 +290,7 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 					return e
 				}
 				for _, p := range g.Orders {
-					if e = a.market.Call(ctx, a.cfg.Retail.APIKey, "product_trade/confirm", &pb.ProductPurchaseQuery{Id: p.Id}, &pb.ProductPurchaseOrder{}); e != nil {
+					if e = a.market.Call(ctx, a.operator("retail").APIKey, "product_trade/confirm", &pb.ProductPurchaseQuery{Id: p.Id}, &pb.ProductPurchaseOrder{}); e != nil {
 						return e
 					}
 				}
@@ -300,16 +318,25 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			return errors.New("接口不存在")
 		}
 		provider, action := parts[0], parts[1]
-		cfg, ok := a.cfg.Suppliers[provider]
+		_, ok := a.cfg.Suppliers[provider]
+		cfg := a.operator("supplier:" + provider)
 		if !ok {
 			return errors.New("供应链不存在")
 		}
 		if _, e := a.session(r, "supplier:"+provider); e != nil {
 			return e
 		}
+		if action == "connection" || action == "robots" {
+			return a.serveConnection(w, r, "supplier:"+provider, action)
+		}
+		if action == "me" {
+			send(w, a.connectionView("supplier:"+provider))
+			return nil
+		}
+		if !cfg.ready() {
+			return errors.New("请先配置HiClub用户API Key与机器人摊位")
+		}
 		switch action {
-		case "me":
-			send(w, map[string]any{"stall": cfg.Stall, "provider": provider})
 		case "upload":
 			if r.Method != "POST" {
 				return errors.New("请使用POST")

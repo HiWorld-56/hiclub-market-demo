@@ -57,7 +57,7 @@ func (a *App) catalog(ctx context.Context) ([]any, error) {
 		if !c.Enabled {
 			continue
 		}
-		l, e := a.listing(ctx, a.cfg.Retail.APIKey, c.ProductID)
+		l, e := a.listing(ctx, a.operator("retail").APIKey, c.ProductID)
 		if e != nil {
 			out = append(out, map[string]any{"productId": c.ProductID, "unitCents": c.UnitCents, "unavailable": true})
 			continue
@@ -75,19 +75,19 @@ func (a *App) setCatalog(ctx context.Context, c CatalogItem) error {
 		return errors.New("零售价须在0.01至1000000元之间")
 	}
 	list := &pb.ListProductDistributionResp{}
-	if e := a.market.Call(ctx, a.cfg.Retail.APIKey, "product_distribution/list", &pb.ProductStallQuery{Stall: proto.String(a.cfg.Retail.Stall), Pagination: &hi.Pagination{Page: proto.Int32(1), Limit: proto.Int32(100)}}, list); e != nil {
+	if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_distribution/list", &pb.ProductStallQuery{Stall: proto.String(a.operator("retail").Stall), Pagination: &hi.Pagination{Page: proto.Int32(1), Limit: proto.Int32(100)}}, list); e != nil {
 		return e
 	}
 	found := false
 	for _, v := range list.List {
-		if v.GetActive() && v.Product.GetId() == c.ProductID && v.Reseller.GetDid() == a.cfg.Retail.Stall {
+		if v.GetActive() && v.Product.GetId() == c.ProductID && v.Reseller.GetDid() == a.operator("retail").Stall {
 			found = true
 		}
 	}
 	if !found {
 		return errors.New("请先用零售店绑定的承销机器人加盟该商品")
 	}
-	if _, e := a.listing(ctx, a.cfg.Retail.APIKey, c.ProductID); e != nil {
+	if _, e := a.listing(ctx, a.operator("retail").APIKey, c.ProductID); e != nil {
 		return e
 	}
 	return a.store.put("catalog", c.ProductID, "retail", c)
@@ -142,7 +142,7 @@ func (a *App) checkout(ctx context.Context, consumer string, in Checkout) (*Reta
 	if !cat.Enabled {
 		return nil, errors.New("商品已停止零售")
 	}
-	l, e := a.listing(ctx, a.cfg.Retail.APIKey, in.ProductID)
+	l, e := a.listing(ctx, a.operator("retail").APIKey, in.ProductID)
 	if e != nil {
 		return nil, e
 	}
@@ -166,7 +166,7 @@ func (a *App) checkout(ctx context.Context, consumer string, in Checkout) (*Reta
 	}
 	order := &RetailOrder{ID: newID(), Consumer: consumer, RequestUUID: in.RequestUUID, ProductID: in.ProductID, Quantity: in.Quantity, UnitCents: cat.UnitCents, CreatedAt: time.Now().Unix()}
 	sub := &pb.TerminalOrderSubmission{
-		RequestUuid: proto.String(in.RequestUUID), Reseller: proto.String(a.cfg.Retail.Stall),
+		RequestUuid: proto.String(in.RequestUUID), Reseller: proto.String(a.operator("retail").Stall),
 		Source: &pb.TerminalOrderRef{SourceSystem: proto.String("hiclub-market-demo-retail"), OrderId: proto.String(order.ID)},
 		Lines:  []*pb.ProductPurchaseInput{{LineId: proto.String("1"), ProductId: proto.String(in.ProductID), Quantity: proto.Int64(in.Quantity), MaximumTotal: proto.Clone(unit).(*did.CoinAmount)}},
 		Target: target,
@@ -198,7 +198,7 @@ func (a *App) submit(ctx context.Context, id string, o *RetailOrder) (*RetailOrd
 		return nil, e
 	}
 	group := &pb.ProductPurchaseGroup{}
-	if e := a.market.Call(ctx, a.cfg.Retail.APIKey, "product_trade/submit", &in, group); e != nil {
+	if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_trade/submit", &in, group); e != nil {
 		o.LastError = e.Error()
 		var rejected *MarketError
 		if errors.As(e, &rejected) {
@@ -238,7 +238,7 @@ func (a *App) retailView(ctx context.Context, o RetailOrder, operator bool) (map
 	}
 	purchases := []any{}
 	for _, ref := range group.Orders {
-		p, e := a.getOrder(ctx, a.cfg.Retail.APIKey, ref.GetId())
+		p, e := a.getOrder(ctx, a.operator("retail").APIKey, ref.GetId())
 		if e != nil {
 			if operator {
 				purchases = append(purchases, map[string]any{"id": ref.GetId(), "problem": e.Error()})
@@ -291,7 +291,7 @@ func (a *App) requestRetailRefund(ctx context.Context, id, consumer string) (*Re
 		return nil, e
 	}
 	for _, ref := range group.Orders {
-		p, e := a.getOrder(ctx, a.cfg.Retail.APIKey, ref.GetId())
+		p, e := a.getOrder(ctx, a.operator("retail").APIKey, ref.GetId())
 		if e != nil {
 			return nil, e
 		}
@@ -309,9 +309,9 @@ func (a *App) requestRetailRefund(ctx context.Context, id, consumer string) (*Re
 			return o, errors.New("当前订单不能普通撤单；付款处理中须等待原交易核验，已交付订单请联系店家")
 		}
 		if path == "product_trade/cancel" {
-			e = a.market.Call(ctx, a.cfg.Retail.APIKey, path, &pb.ProductPurchaseQuery{Id: p.Id}, &pb.ProductPurchaseOrder{})
+			e = a.market.Call(ctx, a.operator("retail").APIKey, path, &pb.ProductPurchaseQuery{Id: p.Id}, &pb.ProductPurchaseOrder{})
 		} else {
-			e = a.market.Call(ctx, a.cfg.Retail.APIKey, path, &pb.ProductRefundRequest{OrderId: p.Id, Reason: proto.String("Demo零售消费者申请未出库退款")}, &pb.ProductPurchaseOrder{})
+			e = a.market.Call(ctx, a.operator("retail").APIKey, path, &pb.ProductRefundRequest{OrderId: p.Id, Reason: proto.String("Demo零售消费者申请未出库退款")}, &pb.ProductPurchaseOrder{})
 		}
 		if e != nil {
 			return nil, e
@@ -342,7 +342,7 @@ func (a *App) finishRetailRefund(ctx context.Context, id string) error {
 		return e
 	}
 	for _, ref := range group.Orders {
-		p, e := a.getOrder(ctx, a.cfg.Retail.APIKey, ref.GetId())
+		p, e := a.getOrder(ctx, a.operator("retail").APIKey, ref.GetId())
 		if e != nil {
 			return e
 		}

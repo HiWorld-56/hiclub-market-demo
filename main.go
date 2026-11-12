@@ -24,11 +24,13 @@ import (
 var assets embed.FS
 
 type App struct {
-	cfg    Config
-	store  *Store
-	market Market
-	mu     sync.Mutex
-	jobMu  sync.Mutex
+	cfg          Config
+	store        *Store
+	market       Market
+	mu           sync.Mutex
+	jobMu        sync.Mutex
+	connectionMu sync.RWMutex
+	connections  map[string]MarketConnection
 }
 
 func unwire(b []byte, m proto.Message) error { return protojson.Unmarshal(b, m) }
@@ -52,6 +54,9 @@ func main() {
 		log.Fatal(e)
 	}
 	a := &App{cfg: c, store: store, market: market}
+	if e = a.loadConnections(); e != nil {
+		log.Fatal(e)
+	}
 	srv := &http.Server{Addr: c.Listen, Handler: a, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 60 * time.Second}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
@@ -167,9 +172,14 @@ func (a *App) serveCallback(w http.ResponseWriter, r *http.Request, path string)
 		return
 	}
 	provider, kind := parts[1], parts[2]
-	cfg, ok := a.cfg.Suppliers[provider]
+	_, ok := a.cfg.Suppliers[provider]
+	cfg := a.operator("supplier:" + provider)
 	if !ok || !constantEqual(r.Header.Get("Authorization"), "Bearer "+cfg.CallbackToken) {
 		w.WriteHeader(401)
+		return
+	}
+	if !cfg.ready() {
+		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
 	var raw json.RawMessage

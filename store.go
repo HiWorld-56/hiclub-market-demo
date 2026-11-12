@@ -22,7 +22,7 @@ func openStore(path string) (*Store, error) {
 		return nil, e
 	}
 	db.SetMaxOpenConns(1)
-	for _, t := range []string{"products", "catalog", "retail_orders", "supplier_jobs", "fiat_entries", "sessions", "operations"} {
+	for _, t := range []string{"products", "catalog", "retail_orders", "supplier_jobs", "fiat_entries", "sessions", "operations", "connections"} {
 		if _, e = db.Exec("CREATE TABLE IF NOT EXISTS " + t + " (id TEXT PRIMARY KEY, owner TEXT NOT NULL, payload BLOB NOT NULL, updated_at INTEGER NOT NULL)"); e != nil {
 			db.Close()
 			return nil, e
@@ -40,7 +40,7 @@ func openStore(path string) (*Store, error) {
 }
 func table(t string) string {
 	switch t {
-	case "products", "catalog", "retail_orders", "supplier_jobs", "fiat_entries", "sessions", "operations":
+	case "products", "catalog", "retail_orders", "supplier_jobs", "fiat_entries", "sessions", "operations", "connections":
 		return t
 	}
 	panic("invalid table")

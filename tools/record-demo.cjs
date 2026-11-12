@@ -43,7 +43,7 @@ function srtTime(s){const ms=Math.round(s*1000);return String(Math.floor(ms/3600
   privateCookies[role]=result.cookies.map(c=>c.split(';')[0]).join('; ');
  }
  browser=await chromium.launch({headless:false,executablePath:process.env.CHROMIUM_PATH,ignoreDefaultArgs:['--hide-scrollbars'],args:['--window-size=1360,1000','--window-position=0,25'],slowMo:90});
- context=await browser.newContext({viewport:{width:1280,height:900},recordVideo:{dir,size:{width:1280,height:900}},acceptDownloads:true});
+ context=await browser.newContext({...((fs.existsSync(path.join(dir,'consumer-state.json')))?{storageState:path.join(dir,'consumer-state.json')}:{}),viewport:{width:1280,height:900},recordVideo:{dir,size:{width:1280,height:900}},acceptDownloads:true});
  for(const value of Object.values(privateCookies)){
   for(const part of value.split('; ')){const i=part.indexOf('=');if(i>0)await context.addCookies([{name:part.slice(0,i),value:part.slice(i+1),domain:'product-supplier.hi.lan',path:'/demo',httpOnly:true,secure:true,sameSite:'Strict'}])}
  }
@@ -87,7 +87,7 @@ function srtTime(s){const ms=Math.round(s*1000);return String(Math.floor(ms/3600
  await click(page.getByRole('button',{name:'立即购买',exact:true}));
  await page.getByRole('dialog').locator('[name=email]').pressSequentially('record-demo@example.com',{delay:55});await hold(3000);
  if(!state.retailOrderId){
-  const order=await postResponse('/shop/checkout',()=>click(page.getByRole('button',{name:'模拟支付并下单',exact:true})));state.retailOrderId=order.id;save();
+  const order=await postResponse('/shop/checkout',()=>click(page.getByRole('button',{name:'模拟支付并下单',exact:true})));state.retailOrderId=order.id;save();const resumed=await context.storageState();resumed.cookies=resumed.cookies.filter(c=>c.name==='market_demo_consumer');fs.writeFileSync(path.join(dir,'consumer-state.json'),JSON.stringify(resumed),{mode:0o600});
  }else{
   await click(page.getByRole('button',{name:'取消',exact:true}));await tab('我的订单');
  }

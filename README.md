@@ -51,8 +51,16 @@ make image
 
 Go版本1.25.8，CGO SQLite，网页为内嵌静态HTML/CSS/JS，无额外前端构建/远程CDN依赖。部署挂私有config.json与/data，镜像和源码不含账号或业务数据库。SQLite WAL持久化；操作日志和财务历史不随服务更新清空。标准后台和链支付服务不由本工程改写或替代。
 
-## 本轮验收夹具
+## 首轮验收夹具（11-12开发交付快照）
 
 已保留A侧23件商品（含一件单件表单样品、21件未挂牌批量样品），B侧1件数字商品；仅两件主商品挂牌和零售。20+3实际分页、长列表底部滚动、矮窗口弹窗、移动宽度已验。原既有product-market-probe商品、回调和插件未动。
 
 测试工具：scenario.py需显式confirm才支付真实代币；checks.py只查权限/原订单及幂等补货；chain-proof.py在.64使用既有grpcurl和协议描述符核链；browser.cjs/ui-flow.cjs在Mini用实际浏览器验证。所有测试账号/凭据只从工作机私有目录读取。
+
+## Mac mini全链路录屏
+
+后续已用有界面Chromium连续实际操作并录制：新商品上传、挂牌、加盟选品、消费者模拟人民币付款、机器人真实0.000001 APT采购、供应链认款接单/模拟法币结算、数字交付及消费者下载。主程序仍为v0.1.0-dev4，仅增加tools/record-demo.cjs，不重造订单或付款状态。
+
+录制需在Mini设置固定DEMO_RECORD_RUN及明确DEMO_RECORD_CONFIRM=1；失败后保留原订单与隔离消费者上下文，不重新付币。凭据仅本机私有读取，登录发生在视频页面创建之前。执行命令应由caffeinate -u -d -i包裹，录制范围为浏览器页面；桌面锁屏策略不变。
+
+MP4在Mini Downloads/HiClub商品市场演示/；原始WebM、消费者私有状态及对应运行事实在~/.config/hi/product-market-demo/recordings/。录制后共保留25件商品、3零售选品、6零售单、4交付任务及14模拟法币流水，本次新增单已COMPLETE，真实链账保留。

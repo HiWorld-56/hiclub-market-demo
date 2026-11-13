@@ -82,7 +82,7 @@ def base(scene,paused=False):
  else:
   if USER_FACING:
    text(d,(x,y),'本段操作',24,fill=muted);y+=48
-   text(d,(x,y),'供应后台' if role=='d' else '消费者店铺',35,fill=col);y+=70
+   text(d,(x,y),scene.get('surface', '供应后台' if role=='d' else '消费者店铺'),35,fill=col);y+=70
    text(d,(x,y),'只展示这两类使用者的实际界面',24,width=410)
   else:
    labels={1:('1','a ↔ b','零售下单 / 模拟人民币'),2:('2','b ↔ c','机器人采购 / 真实代币'),3:('3','c ↔ d','供应链供货 / 履约')}
@@ -112,7 +112,7 @@ def intro():
   s={'role':'all','link':0,'title':'两类使用者，各自如何操作','body':['供应人员：上传、挂牌、补货、交付。','终端用户：注册、购买、领取、查单。','讲解时画面暂停，读完再继续。']}
   im=Image.new('RGBA',(W,H),'white');im.alpha_composite(base(s,True));d=ImageDraw.Draw(im)
   text(d,(55,235),'从供货到领取，完整走一遍',46)
-  rows=[('1','供应链人员使用供应后台','注册登录 → 上传商品 → 挂牌 → 补货 → 交付','#C65316'),('2','终端用户使用浏览器店铺','注册登录 → 看商品 → 模拟付款 → 领取 → 查单','#087F73'),('3','演示范围与付款说明','开发示例 / 法币模拟成功 / 采购代币真实支付','#203651')]
+  rows=[('1','供应链人员使用供应后台','注册登录 → 上传商品 → 挂牌 → 补货 → 交付','#C65316'),('2','终端用户使用浏览器店铺','机器人展示店铺二维码 → 扫码进店 → 注册与购买','#087F73'),('3','演示范围与付款说明','开发示例 / 法币模拟成功 / 采购代币真实支付','#203651')]
   for i,(n,title,desc,c) in enumerate(rows):
    y=335+i*205
    d.rounded_rectangle((55,y,1385,y+170),radius=20,fill='#F2F5FA',outline=c,width=3)

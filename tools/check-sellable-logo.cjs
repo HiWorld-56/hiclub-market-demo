@@ -97,6 +97,13 @@ try{
  fs.writeFileSync(path.join(dir,'proof-public.json'),JSON.stringify({passed:true,run,robot:own.stall,source:other.stall,products:s.products,directoryTotal:feed.total,sameRobotBothRoles:true,unlistedExcluded:true,hiddenExcluded:true,leftExcluded:true,deduplicated:true,unifiedPagination:true,originalSupplierPreserved:true,noSelfJoin:true,webFeedBoth:true,logoFileUpload:true,logoReload:true,registrationUsesCurrentFile:true,temporaryRobotEntryDeleted:entry.id,entryUrl:me.entryUrl,logo:me.merchant.logo},null,2));
  await ctx.storageState({path:path.join(dir,'manager-cookies.json')});
  console.log(JSON.stringify({passed:true,dir,products:s.products,robot:own.stall,entryUrl:me.entryUrl}));
+}catch(e){
+ const page=browser.contexts()[0]?.pages()[0];if(page){
+  await page.screenshot({path:path.join(dir,'commerce-last.png'),fullPage:true}).catch(()=>{});
+  console.log(JSON.stringify(await page.evaluate(()=>({dialogOpen:document.querySelector('#dialog')?.open,formError:document.querySelector('#form-error')?.textContent,buttons:[...document.querySelectorAll('#dialog button')].map(x=>({text:x.textContent.trim(),disabled:x.disabled})),heading:document.querySelector('h1')?.textContent}))));
+ }
+ console.error(e.stack.split('\n').filter(x=>/at .*check-sellable-logo.cjs/.test(x)).join('\n'));
+ throw e
 }finally{await browser.close()}
 })().catch(e=>{console.error(e.name+': '+e.message.split('\nCall log:')[0]);process.exitCode=1});
 

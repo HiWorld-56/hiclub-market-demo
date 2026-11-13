@@ -94,6 +94,9 @@ func (a *App) deliverOwn(ctx context.Context, j *SupplierJob, action string, in 
 		}
 		return a.report(ctx, j)
 	}
+	if r.GetStatus() == pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_COMPLETE && (action == "digital" || action == "complete") {
+		return a.report(ctx, j)
+	}
 	if j.Stopped || current.GetStatus() != pb.ProductDeliveryStatus_PRODUCT_DELIVERY_STATUS_FULFILLMENT {
 		return errors.New("当前订单不可继续交付")
 	}

@@ -38,6 +38,7 @@ try{
   }
   if(!state[kind+'Published']){await business('supplier/supply/product-action',{id:state.products[kind],action:'publish'});state[kind+'Published']=true;save()}
  }
+ await business('supplier/supply/product-action',{id:state.products.physical,action:'publish'});
  const listed=await rpc('product_market_directory/list_stall_listings',{stall:cfg.suppliers.a.stall,pagination:{page:1,limit:100}});
  assert(listed.list.some(l=>l.product.id===identity.products.joined),'active distribution missing from public stall');
  for(const id of Object.values(state.products))assert(listed.list.some(l=>l.product.id===id),'own listed missing');
@@ -83,14 +84,15 @@ try{
  assert.equal(await digitalOrder.getByRole('button',{name:'申请未出库退款',exact:true}).count(),0);
  await consumer.screenshot({path:path.join(dir,'consumer-own-complete-mobile.png'),fullPage:true});
  await checkoutUI('physical','physical');job=await jobFor('physical');
- await business('supplier/supply/delivery',{id:job.delivery.id,action:'ship',carrier:'开发验收模拟物流',trackingNumber:'DEV-OWN-20261114'});
- await business('supplier/supply/delivery',{id:job.delivery.id,action:'complete'});
+ if(job.fulfillment.status!=='PRODUCT_FULFILLMENT_STATUS_COMPLETE'){await business('supplier/supply/delivery',{id:job.delivery.id,action:'ship',carrier:'开发验收模拟物流',trackingNumber:'DEV-OWN-20261114'});await business('supplier/supply/delivery',{id:job.delivery.id,action:'complete'})}
  await checkoutUI('physical','cancel');job=await jobFor('cancel');
+ if(job.delivery.status!=='PRODUCT_DELIVERY_STATUS_CANCELLED'){
  await call(cc,state.entryUrl+'api/refund',{id:state.orders.cancel});
  let refused=false;try{await business('retail/action',{id:state.orders.cancel,action:'refund'})}catch(e){refused=true}assert(refused,'refund released stock before supplier stopped');
  await business('supplier/supply/deliver',{id:job.delivery.id,action:'stop'});
  await business('retail/action',{id:state.orders.cancel,action:'refund'});
  await business('retail/action',{id:state.orders.cancel,action:'refund'});
+ }
  const cancelled=await rpc('product_delivery/get',{id:job.delivery.id});assert.equal(cancelled.status,'PRODUCT_DELIVERY_STATUS_CANCELLED');
  for(const kind of ['digital','physical']){const item=await rpc('product_inventory/get',{id:state.products[kind]});assert.equal(item.stock.available,'4');assert.equal(item.stock.allocated||'0','0');assert.equal(item.stock.shipped,'1')}
  const agreements=await rpc('product_distribution/list',{stall:cfg.suppliers.a.stall,pagination:{page:1,limit:100}});

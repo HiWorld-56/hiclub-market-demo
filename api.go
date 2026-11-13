@@ -255,11 +255,24 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			if e := unwire(raw, in); e != nil {
 				return e
 			}
-			original := &pb.ProductListing{}
-			if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_market_directory/get_listing", &pb.GetProductListingReq{Uuid: in.Uuid}, original); e != nil {
-				return e
+			found := false
+			for page := int32(1); ; page++ {
+				own := &pb.ListProductListingsResp{}
+				req := &pb.ListProductsReq{Stall: proto.String(a.operator("retail").Stall), Pagination: &hi.Pagination{Page: &page, Limit: proto.Int32(100)}}
+				if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_market/list_my_listings", req, own); e != nil {
+					return e
+				}
+				for _, l := range own.List {
+					if l.GetUuid() == in.GetUuid() {
+						found = true
+						break
+					}
+				}
+				if found || int64(page)*100 >= own.GetTotal() {
+					break
+				}
 			}
-			if original.Stall.GetDid() != a.operator("retail").Stall {
+			if !found {
 				return errors.New("不是本店机器人的自有挂牌")
 			}
 			out := &pb.ProductListing{}

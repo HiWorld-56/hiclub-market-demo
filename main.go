@@ -31,12 +31,21 @@ type App struct {
 	jobMu        sync.Mutex
 	connectionMu sync.RWMutex
 	connections  map[string]MarketConnection
+	deliveries   *Portal
+	merchantID   string
 }
 
 func unwire(b []byte, m proto.Message) error { return protojson.Unmarshal(b, m) }
 func main() {
 	config := flag.String("config", "config.json", "私有配置文件")
+	portalConfig := flag.String("portal-config", "", "供应与终端应用私有配置")
 	flag.Parse()
+	if *portalConfig != "" {
+		if e := runPortal(*portalConfig); e != nil {
+			log.Fatal(e)
+		}
+		return
+	}
 	c, e := loadConfig(*config)
 	if e != nil {
 		log.Fatal(e)

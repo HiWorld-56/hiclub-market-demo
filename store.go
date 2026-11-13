@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/cipher"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -11,7 +12,10 @@ import (
 	"time"
 )
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db     *sql.DB
+	cipher cipher.AEAD
+}
 
 func openStore(path string) (*Store, error) {
 	if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
@@ -36,7 +40,7 @@ func openStore(path string) (*Store, error) {
 		db.Close()
 		return nil, e
 	}
-	return &Store{db}, nil
+	return &Store{db: db}, nil
 }
 func table(t string) string {
 	switch t {
@@ -50,6 +54,12 @@ func (s *Store) put(t, id, owner string, v any) error {
 	if e != nil {
 		return e
 	}
+	if t == "connections" && s.cipher != nil {
+		b, e = sealSecret(s.cipher, b, []byte(id))
+		if e != nil {
+			return e
+		}
+	}
 	_, e = s.db.Exec("INSERT INTO "+table(t)+" (id,owner,payload,updated_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,payload=excluded.payload,updated_at=excluded.updated_at", id, owner, b, time.Now().Unix())
 	return e
 }
@@ -58,6 +68,12 @@ func (s *Store) get(t, id string, out any) error {
 	e := s.db.QueryRow("SELECT payload FROM "+table(t)+" WHERE id=?", id).Scan(&b)
 	if e != nil {
 		return e
+	}
+	if t == "connections" && s.cipher != nil {
+		b, e = openSecret(s.cipher, b, []byte(id))
+		if e != nil {
+			return e
+		}
 	}
 	return json.Unmarshal(b, out)
 }

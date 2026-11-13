@@ -68,7 +68,13 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			send(w, []any{})
 			return nil
 		}
-		out, e := a.catalog(ctx)
+		var out []any
+		var e error
+		if a.deliveries != nil {
+			out, e = a.catalogPage(ctx, 20, pageOffset(r))
+		} else {
+			out, e = a.catalog(ctx)
+		}
 		if e != nil {
 			return e
 		}
@@ -173,6 +179,16 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			for _, p := range group.Orders {
 				current, e := a.getOrder(ctx, a.operator("retail").APIKey, p.GetId())
 				if e != nil {
+					return e
+				}
+				if a.deliveries != nil {
+					content, e := a.deliveries.delivery(ctx, current)
+					if e != nil {
+						return e
+					}
+					w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+					w.Header().Set("Content-Disposition", "attachment; filename=delivery.txt")
+					_, e = w.Write([]byte(content))
 					return e
 				}
 				var j SupplierJob

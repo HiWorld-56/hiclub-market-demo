@@ -78,7 +78,7 @@ MP4在Mini Downloads/HiClub商品市场演示/；原始WebM、消费者私有状
 
 ## 合作伙伴生产部署
 
-生产入口采用 https://market-demo.mados.net/demo/ ，正式部署前须为独立经营账号配置当前有权管理的承销/供货机器人和本人USER_API。不会搬运开发商品、订单、会话或密钥，数据库及备份独立保存。生产上线进度以实际health及总控发布回执为准，此处给出部署方法。
+生产入口为 https://market-demo.mados.net/demo/ ，经营账号首次登录后在“连接设置”填写本人USER_API并选择自己有权管理的承销/供货硬件机器人。部署时可保持两项同时为空，配置成功前不执行交易。不会搬运开发商品、订单、会话或密钥，数据库及备份独立保存。生产上线进度以实际health及总控发布回执为准，此处给出部署方法。
 
 同一提交、镜像支持两环境，发行版本由tag注入。开发执行scripts/deploy-dev.sh，生产执行scripts/deploy-prod.sh；生产脚本仅接收正式tag，现查宿主prod、校验配置、先完整pull再运行。deploy/nginx-prod.conf提供独立TLS虚拟主机与登录请求限流。生产宿主到本机Club的HTTPS域名经容器add-host走本地TLS入口，仍使用正式主机名校验证书。
 
@@ -93,3 +93,50 @@ MP4在Mini Downloads/HiClub商品市场演示/；原始WebM、消费者私有状
 承销运营、供应链A/B登录后均有“连接设置”。用户输入本人USER_API，点击“验证并加载我的机器人”，选择本人硬件摊位并保存；列表和保存分别复用既有Agent.List，任填他人DID、软件机器人或跨角色设置均不能通过。密钥只保存在服务端0600数据库connections表和私有备份，不回显、不进入浏览器存储。按需更新同一摊位的凭据；有历史商品/订单或未知上传请求时禁止将该经营角色改挂另一摊位。
 
 既有私有config中的连接继续有效；页面保存的连接按角色覆盖它，重启从数据库恢复。账户登录口令及供应链回调授权仍由独立私有部署配置管理。后台每次市场操作继续复验当前用户/机器人关系；Demo不是另一套身份或交易授权来源。
+
+## 独立供销空间（开发）
+
+`-portal-config /run/commerce/config.json`启动独立服务，不读取教学角色账号。
+开发入口 https://product-supplier.hi.lan/commerce/ ，运行容器market-commerce-dev、端口19581，与原/demo教学数据分开。
+当前为一套固定店铺模板：每注册经营者有独立店铺入口及数据库，可分别接入供应和承销机器人。
+消费者在具体店铺注册，订单跟随其稳定账号，换浏览器重新登录仍可访问。
+
+1. 注册经营账号，在供应/承销后台“连接设置”使用本人HiClub USER_API并选择自有硬件机器人。
+2. 供应后台上传、挂牌、补货；详情/履约回调逐商品自动绑定该经营者专属服务。
+3. 承销后台找货加盟、设置本店零售价；“终端应用”配置名称和Logo，发布并生成专属URL。
+4. 点击“登记到承销机器人”创建或更新同URL入口；也可在HiClub机器人“终端应用”管理外部入口。
+5. 硬件点击“终端应用”，通过brain获取自身公开列表，点击条目显示原URL二维码；硬件不登录消费者账户。
+6. 消费者扫码注册登录、浏览本店商品、下单。法币仍明确模拟；经营者按原采购单明确确认真实代币采购。
+7. 供应方收到市场认款后的原单，登记物流及单号，或填写数字交付内容投递本店订单收件箱；不声称已发外部邮件。
+8. 消费者在原账号查询进度和领取数字商品。未出库退款继续走原市场退币与独立零售模拟冲销。
+
+凭据和用户隔离：经营者会话与店铺消费者会话分开；不接受请求中指定其他tenant或身份。
+消费账号按店铺隔离，相同登录名在不同店铺是不同账户。密码PBKDF2-SHA256/随机盐600000轮；
+API Key由AES-GCM保存，主密钥只在私有配置；浏览器不回显或持久保存它。
+有限登录尝试、哈希并发、运行时数据库缓存和分页；修改密码撤销旧会话。
+已有业务的角色不能改挂另一机器人，同摊位可轮换当前获授权用户的Key。
+
+私有portal配置：listen、publicUrl、marketUrl、dataDir、caFile、masterKey（随机32字节Base64，必须固定保存）。
+URL与宿主环境严格匹配；开发路径/commerce，生产部署需另获发版授权，不能把开发数据库/Key搬过去。
+脚本scripts/deploy-commerce-dev.sh独立部署；deploy/nginx-commerce-dev.conf提供网关片段和登录注册限流。
+
+备份：在部署宿主运行
+`python3 backup-commerce.py <宿主data目录> <私有config.json> <私有backup目录>`。
+脚本备份portal.db及每个merchants/<id>/business.db，SQLite backup包括WAL提交数据，并核integrity_check；
+配置及主密钥只复制到700/600私有备份中。备份是逐数据库一致，不伪称全平台同一时点快照。
+恢复须在独立副本验证，保留原主密钥、账号/店铺ID及原请求UUID；未知采购只查/恢复原请求，不重新付款。
+不自动删除业务或备份历史。测试工具private.json和浏览器会话只存Mini私有目录，公开proof与截图另存白名单。
+
+原教学服务继续用原配置。新入口复用其业务函数和标准协议，不调用匿名/shop/session，不复制订单/结算状态机。
+
+店铺取消发布后停止新注册与新销售；已有消费者仍可登录查询原订单、领取交付物或申请符合市场状态的退款，不将隐藏入口当删除历史。
+
+## 独立供销生产发布
+
+正式入口 https://market-demo.mados.net/commerce/ ，供应后台带 ?workspace=supply。
+scripts/deploy-commerce-prod.sh 只接受正式 tag，在 s20 独立 market-commerce 容器运行19581。
+配置/主密钥位于 ~/deploy/market-commerce/secrets/config.json；数据为同目录 data/。
+部署前从 Mini 生成独立随机主密钥，publicUrl/marketUrl 指向生产，不迁入开发账号或商品。
+在既有 market-demo 虚拟主机添加 deploy/nginx-commerce-prod.conf 片段，保留 /demo 与旧数据。
+登录/注册限流 zone 与备份按独立开发版相同判据执行；备份包含配置和逐库 SQLite WAL 提交数据。
+用户自行注册、配置本人 HiClub USER_API 与自己的机器人，生产默认没有连接。

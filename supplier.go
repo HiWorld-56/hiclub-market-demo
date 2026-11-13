@@ -224,7 +224,19 @@ func (a *App) callback(ctx context.Context, provider string, in *pb.SupplierRequ
 	out.Result = &pb.SupplierResponse_Fulfillment{Fulfillment: &pb.ProductFulfillmentReport{OrderId: proto.String(id), Fulfillment: r}}
 	return out, nil
 }
+
+type DeliveryInput struct {
+	ID             string `json:"id"`
+	Action         string `json:"action"`
+	Carrier        string `json:"carrier"`
+	TrackingNumber string `json:"trackingNumber"`
+	Content        string `json:"content"`
+}
+
 func (a *App) deliver(ctx context.Context, provider, id, action string) error {
+	return a.deliverWithInput(ctx, provider, id, action, nil)
+}
+func (a *App) deliverWithInput(ctx context.Context, provider, id, action string, in *DeliveryInput) error {
 	var j SupplierJob
 	if e := a.store.get("supplier_jobs", id, &j); e != nil || j.Provider != provider {
 		return errors.New("履约任务不存在或无权访问")
@@ -271,6 +283,13 @@ func (a *App) deliver(ctx context.Context, provider, id, action string) error {
 		r.Status = pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_SHIPPED.Enum()
 		r.Result = &pb.ProductFulfillment_Shipment{Shipment: &pb.ProductShipment{Carrier: proto.String("Demo模拟物流"), TrackingNumber: proto.String("DEMO-" + id)}}
 		r.Reason = proto.String("模拟物流，未实际寄件")
+		if in != nil {
+			if len(in.Carrier) < 1 || len(in.Carrier) > 100 || len(in.TrackingNumber) < 1 || len(in.TrackingNumber) > 200 {
+				return errors.New("请填写物流公司与单号")
+			}
+			r.Result = &pb.ProductFulfillment_Shipment{Shipment: &pb.ProductShipment{Carrier: proto.String(in.Carrier), TrackingNumber: proto.String(in.TrackingNumber)}}
+			r.Reason = proto.String("供货方已登记物流信息")
+		}
 	case "complete":
 		if o.Line.Fulfillment.GetType() != pb.ProductDeliveryType_PRODUCT_DELIVERY_TYPE_PHYSICAL || r.GetStatus() != pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_SHIPPED {
 			return errors.New("请先模拟实物发货")
@@ -291,6 +310,13 @@ func (a *App) deliver(ctx context.Context, provider, id, action string) error {
 		r.Status = pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_COMPLETE.Enum()
 		r.Result = &pb.ProductFulfillment_Digital{Digital: &pb.ProductDigitalDelivery{DeliveryId: proto.String(j.DeliveryToken), State: proto.String("delivered")}}
 		r.Reason = proto.String("演示交付物已保存至Demo收件箱，未发送外部邮件")
+		if in != nil {
+			if len(in.Content) < 1 || len(in.Content) > 1<<20 {
+				return errors.New("请填写1字节至1MiB数字交付内容")
+			}
+			j.Artifact = in.Content
+			r.Reason = proto.String("数字商品已投递本店订单收件箱")
+		}
 	default:
 		return errors.New("未知交付操作")
 	}
@@ -307,6 +333,15 @@ func (a *App) report(ctx context.Context, j *SupplierJob) error {
 	r := &pb.ProductFulfillment{}
 	if e := decode(j.Result, r); e != nil {
 		return e
+	}
+	if a.deliveries != nil && j.Artifact != "" {
+		var order pb.ProductPurchaseOrder
+		if e := decode(j.Order, &order); e != nil {
+			return e
+		}
+		if e := a.deliveries.saveDelivery(a.merchantID, &order, j.DeliveryToken, j.Artifact); e != nil {
+			return e
+		}
 	}
 	out := &pb.ProductPurchaseOrder{}
 	e := a.market.Call(ctx, a.operator("supplier:"+j.Provider).APIKey, "product_trade/report_fulfillment", &pb.ProductFulfillmentReport{OrderId: proto.String(j.ID), Fulfillment: r}, out)

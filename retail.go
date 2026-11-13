@@ -43,8 +43,9 @@ type Checkout struct {
 	Target      json.RawMessage `json:"target"`
 }
 
-func (a *App) catalog(ctx context.Context) ([]any, error) {
-	raw, e := a.store.list("catalog", "retail", 100, 0)
+func (a *App) catalog(ctx context.Context) ([]any, error) { return a.catalogPage(ctx, 100, 0) }
+func (a *App) catalogPage(ctx context.Context, limit, offset int) ([]any, error) {
+	raw, e := a.store.list("catalog", "retail", limit, offset)
 	if e != nil {
 		return nil, e
 	}
@@ -278,6 +279,24 @@ func (a *App) requestRetailRefund(ctx context.Context, id, consumer string) (*Re
 	key, o, e := a.findRetail(id, consumer)
 	if e != nil {
 		return nil, e
+	}
+	// 先核对全部原采购单。已交付或付款未知时不能登记成“已申请退款”。
+	if len(o.Group) > 0 {
+		var group pb.ProductPurchaseGroup
+		if e = decode(o.Group, &group); e != nil {
+			return nil, e
+		}
+		for _, ref := range group.Orders {
+			current, err := a.getOrder(ctx, a.operator("retail").APIKey, ref.GetId())
+			if err != nil {
+				return nil, err
+			}
+			switch current.GetStatus() {
+			case pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_APPROVAL, pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_FULFILLMENT, pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_CANCELLED, pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_REFUNDED, pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_REFUND_REQUESTED, pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_REFUND_PAYMENT:
+			default:
+				return nil, errors.New("当前订单不能普通撤单；付款处理中须等待原交易核验，已交付订单请联系店家")
+			}
+		}
 	}
 	o.RefundRequested = true
 	if e = a.store.put("retail_orders", key, o.Consumer, o); e != nil {

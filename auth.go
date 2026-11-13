@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
@@ -20,7 +21,18 @@ func constantEqual(a, b string) bool {
 	return subtle.ConstantTimeCompare(x[:], y[:]) == 1
 }
 func cookieName(role string) string { return "market_demo_" + strings.ReplaceAll(role, ":", "_") }
+
+// portalPrincipal只由同进程已认证的经营者/店铺消费者入口创建，不读取请求头。
+type portalPrincipal struct{ Role, Subject string }
+type portalPrincipalKey struct{}
+
+func withPortalPrincipal(r *http.Request, role, subject string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), portalPrincipalKey{}, portalPrincipal{role, subject}))
+}
 func (a *App) session(r *http.Request, role string) (string, error) {
+	if p, ok := r.Context().Value(portalPrincipalKey{}).(portalPrincipal); ok && p.Role == role && p.Subject != "" {
+		return p.Subject, nil
+	}
 	c, e := r.Cookie(cookieName(role))
 	if e != nil {
 		return "", errors.New("请先登录")

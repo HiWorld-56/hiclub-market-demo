@@ -72,6 +72,7 @@ async function closePages(){for(const [role,s] of Object.entries(sessions)){if(s
  '消费者账号属于这家店铺，注册后可浏览商品和查询自己的订单。',
  '演示店铺已完成选品；本片不展开 HiClub 内部操作。'
  ],async()=>{const p=await auth('consumer');await p.getByRole('button',{name:'查看商品',exact:true}).first().waitFor();await anchor(p.locator('h1'),'终端店铺：邻里优选')});
+ await auth('consumer');
  await scene('consumer-checkout','consumer','终端用户：查看详情、填写邮箱并下单',[
  '选择商品后点击“立即购买”，填写数量与接收邮箱。',
  '数字商品填写邮箱；实物商品则填写收件地址。',
@@ -94,7 +95,7 @@ async function closePages(){for(const [role,s] of Object.entries(sessions)){if(s
  ],async p=>{
   await tab(p,'交付订单');const a=p.locator('article.order').filter({hasText:'数字体验券 · 使用演示'});
   for(let i=0;i<40&&!await a.count();i++){await hold(p,1500);await click(p,p.getByRole('button',{name:'刷新状态',exact:true}))}
-  await a.waitFor({timeout:10000});await a.scrollIntoViewIfNeeded();await anchor(a,'原订单已认款，等待供应人员交付')
+  await a.waitFor({timeout:10000});await hold(p,1200);await anchor(a,'原订单已认款，等待供应人员交付')
  });
  await scene('supplier-deliver','supply','供应链人员：填写并投递数字商品',[
  '打开该订单，填写本次实际交付内容，确认交付。',

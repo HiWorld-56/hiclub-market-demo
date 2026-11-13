@@ -3,6 +3,10 @@
 import os,subprocess,time
 from pathlib import Path
 root=Path.home()/".config/hi/market-commerce-dev/robot-entry-20261113/phone"
+phase=os.environ.get("PHONE_RECORD_PHASE", "")
+if phase:
+ if not phase.isascii() or not phase.replace("-", "").isalnum():raise ValueError("Invalid phase")
+ root=root/phase
 root.mkdir(parents=True,exist_ok=True,mode=0o700)
 adb=Path.home()/"Documents/DevTools/Android/sdk/platform-tools/adb"
 stop=root/"stop.req"

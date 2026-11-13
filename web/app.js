@@ -138,7 +138,7 @@ async function runAction(el){
   const f=dc.querySelector('form');if(!f.reportValidity())return;const v=formValues(),entry=catalog[Number(id)],l=entry.listing;
   const target=l.fulfillment.type==='PRODUCT_DELIVERY_TYPE_PHYSICAL'?{physical:{name:v.name,phone:v.phone,country:v.country,region:v.region,address:v.address,...(v.postalCode?{postalCode:v.postalCode}:{})}}:{digital:{email:v.email}};
   const uuid=sessionStorage.getItem('demo-checkout')||crypto.randomUUID();sessionStorage.setItem('demo-checkout',uuid);
-  await api('/shop/session',{});await api('/shop/checkout',{requestUuid:uuid,productId:l.product.id,quantity:Number(v.quantity),target});
+  if(!portal)await api('/shop/session',{});await api('/shop/checkout',{requestUuid:uuid,productId:l.product.id,quantity:Number(v.quantity),target});
   sessionStorage.removeItem('demo-checkout');dlg.close();tab='orders';page=1;await refresh();toast('零售款已模拟收取，等待机器人采购确认');return
  }
  if(a==='save-upload'||a==='save-batch'){

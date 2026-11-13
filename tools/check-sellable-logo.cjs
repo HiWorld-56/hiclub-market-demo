@@ -12,6 +12,7 @@ const own=cfg.suppliers.a,other=cfg.retail;assert.notEqual(own.stall,other.stall
 try{
  const ctx=await browser.newContext({viewport:{width:1440,height:1000}}),page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ async function observe(predicate,arg){for(let i=0;i<100;i++){if(await page.evaluate(predicate,arg))return;await new Promise(r=>setTimeout(r,100))}throw Error('UI observation timed out')}
  async function rpc(method,data,key=''){
   const headers=key?{'Grpc-Metadata-ApiKey':key}:{};
   const res=method==='base/list_coins'?await ctx.request.get(market+method,{headers}):await ctx.request.post(market+method,{data,headers});
@@ -71,7 +72,7 @@ try{
  const png=path.join(dir,'logo.png'),download=await ctx.request.get(root+'assets/logo.png');assert(download.ok());fs.writeFileSync(png,await download.body());
  await page.getByRole('button',{name:'终端应用',exact:true}).click();
  assert.equal(await page.locator('input[name=logo][type=url]').count(),0);
- await page.locator('#profile-logo').setInputFiles(png);await page.waitForFunction(()=>document.querySelector('#profile-logo-preview').complete&&document.querySelector('#profile-logo-preview').naturalWidth>0);
+ await page.locator('#profile-logo').setInputFiles(png);await observe(()=>document.querySelector('#profile-logo-preview').complete&&document.querySelector('#profile-logo-preview').naturalWidth>0);
  await page.locator('#portal-profile [name=name]').fill('双角色目录验收应用');
  await page.locator('#portal-profile [name=enabled]').check();
  await page.screenshot({path:path.join(dir,'logo-upload-short.png')});
@@ -79,7 +80,7 @@ try{
  await page.route('**/commerce/api/profile',async route=>{await new Promise(r=>setTimeout(r,400));await route.continue()});
  const saved=page.waitForResponse(r=>r.url()===root+'api/profile'&&r.request().method()==='POST');
  await page.getByRole('button',{name:'登记到承销机器人',exact:true}).click();
- await saved;await page.waitForFunction(()=>!document.querySelector('#dialog').open);
+ await saved;await observe(()=>!document.querySelector('#dialog').open);
  const me=await manager('me');assert(me.merchant.logo.includes('/assets/logos/'+me.merchant.id+'/'));assert.equal(me.merchant.name,'双角色目录验收应用');
  const bytes=await ctx.request.get(me.merchant.logo);assert(bytes.ok());assert.deepEqual(await bytes.body(),fs.readFileSync(png));
  const entries=await rpc('terminal_application_manage/list',{robot:own.stall,pagination:{page:1,limit:100}},own.apiKey);
@@ -88,7 +89,7 @@ try{
  // Entry was temporary; remove only the entry created by this acceptance run.
  await rpc('terminal_application_manage/delete',{id:entry.id},own.apiKey);s.terminalApplicationId=null;save();
  await page.reload();await page.getByRole('button',{name:'终端应用',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#profile-logo-preview').complete&&document.querySelector('#profile-logo-preview').naturalWidth>0);
+ await observe(()=>document.querySelector('#profile-logo-preview').complete&&document.querySelector('#profile-logo-preview').naturalWidth>0);
  assert.equal(await page.locator('#profile-logo-preview').getAttribute('src'),me.merchant.logo);
  await page.getByRole('button',{name:'取消',exact:true}).click();
  await page.setViewportSize({width:1440,height:1000});await page.getByRole('button',{name:'终端应用',exact:true}).click();await page.screenshot({path:path.join(dir,'logo-upload-desktop.png')});await page.getByRole('button',{name:'取消',exact:true}).click();

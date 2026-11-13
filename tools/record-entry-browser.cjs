@@ -1,0 +1,16 @@
+const fs=require('fs'),os=require('os'),path=require('path'),cp=require('child_process');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+(async()=>{const home=os.homedir(),root=path.join(home,'.config/hi/market-commerce-dev/robot-entry-20261113'),dest=path.join(root,'browser-entry');fs.mkdirSync(dest,{recursive:true,mode:0o700});
+const application=JSON.parse(fs.readFileSync(root+'/application-public.json')),shot=root+'/robot-qr.png';
+const decoded=cp.execFileSync('swift',[home+'/Documents/Projects/prjHiNinja/hinj-face/tests/device-terminal-applications/decode_qr.swift',shot],{encoding:'utf8'}).trim();
+if(decoded!==application.entryUrl||new URL(decoded).origin!=='https://product-supplier.hi.lan')throw Error('Actual QR does not match the original retailer application');
+const browser=await chromium.launch({headless:false,executablePath:process.env.CHROMIUM_PATH,ignoreDefaultArgs:['--hide-scrollbars'],args:['--window-size=1488,1010']});
+try{const context=await browser.newContext({viewport:{width:1440,height:900},recordVideo:{dir:dest+'/raw',size:{width:1440,height:900}}}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+await page.goto('file://'+shot);await page.waitForTimeout(1800);
+const response=await page.goto(decoded);if(response.status()!==200)throw Error('Entry did not return HTTP 200');
+await page.locator('#login-form').waitFor();const title=await page.locator('h1').innerText();if(title!==application.application.application.name)throw Error('Opened a different shop');
+await page.waitForTimeout(1600);await page.screenshot({path:dest+'/browser-entry-freeze.png'});await page.waitForTimeout(600);const video=page.video();await page.close();const raw=path.relative(dest,await video.path());
+if(errors.length)throw Error(errors.join(';'));
+const proof={passed:true,method:'macOS Vision reads actual robot QR; same decoded URL opened in a normal Mac mini browser',robot:application.application.robot,terminalApplicationId:application.application.id,decodedURL:decoded,expectedURL:application.entryUrl,shopName:title,HTTPStatus:response.status(),browser:'headed Chromium on Mac mini',viewport:[1440,900],TLSException:false,ignoreHTTPSErrors:false,proxy:false,raw,freeze:'browser-entry-freeze.png',phoneBrowserVerified:false};
+fs.writeFileSync(dest+'/proof-public.json',JSON.stringify(proof,null,2));console.log(JSON.stringify(proof));
+}finally{await browser.close()}})().catch(e=>{console.error(e.message);process.exitCode=1});

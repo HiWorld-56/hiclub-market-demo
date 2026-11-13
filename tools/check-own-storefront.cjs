@@ -106,4 +106,4 @@ try{
  assert.deepEqual(errors,[]);
  const proof={passed:true,environment:'dev',entryUrl:state.entryUrl,products:state.products,orders:state.orders,publicStallUnified:true,consumerMobileUnified:true,managersSeparate:true,noSelfPurchaseOrPayment:true,digitalDeliveryVerified:true,physicalShipmentVerified:true,cancelRequiresStop:true,stockCountsVerified:true,duplicateRequestsIdempotent:true,strangerDownloadDenied:true};
  fs.writeFileSync(path.join(dir,'proof-public.json'),JSON.stringify(proof,null,2),{mode:0o600});console.log(JSON.stringify(proof));
-}finally{await browser.close()}})().catch(e=>{console.error(String(e.message).split('\nCall log:')[0]);process.exitCode=1});
+}finally{await browser.close()}})().catch(e=>{console.error(String(e.message).split('\nCall log:')[0]);console.error(String(e.stack).split('\n').filter(x=>/^\s+at .*check-own-storefront/.test(x)).slice(0,2).join('\n'));process.exitCode=1});

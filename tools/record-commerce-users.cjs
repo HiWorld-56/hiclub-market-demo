@@ -95,7 +95,7 @@ async function closePages(){for(const [role,s] of Object.entries(sessions)){if(s
  '商品按手机竖屏排列，可上下滑动浏览。','点击“查看商品”，查看本店价格、商品说明和可售数量。','点击“立即购买”进入订单填写页。'
  ],async p=>{
  await click(p,p.locator('article.card').filter({hasText:productName}).getByRole('button',{name:'查看商品',exact:true}));
- await p.locator('#dialog').waitFor({state:'visible'});await anchor(p.locator('#dialog h2'),'手机商品详情')
+ await p.locator('#dialog').waitFor({state:'visible'});await anchor(p.locator('#dialog h2').first(),'手机商品详情')
  });
  const p=pages.consumer;if(await p.locator('#dialog').isVisible()){await click(p,p.getByRole('button',{name:'取消',exact:true}));await p.locator('#dialog').waitFor({state:'hidden'})}
  }

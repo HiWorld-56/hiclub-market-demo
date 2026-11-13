@@ -89,9 +89,8 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 		if e != nil {
 			return e
 		}
-		var c CatalogItem
-		if e = a.store.get("catalog", id, &c); e != nil || !c.Enabled {
-			return errors.New("商品不在本店出售")
+		if _, e = a.sellingListing(ctx, id); e != nil {
+			return e
 		}
 		out := &pb.ProductDetail{}
 		if e = a.market.Call(ctx, a.operator("retail").APIKey, "product_supply/get_detail", &pb.GetProductReq{Id: proto.String(id)}, out); e != nil {
@@ -172,6 +171,16 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			if e != nil {
 				return e
 			}
+			if len(o.Delivery) > 0 {
+				content, e := a.deliveryArtifact(ctx, o)
+				if e != nil {
+					return e
+				}
+				w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+				w.Header().Set("Content-Disposition", "attachment; filename=delivery.txt")
+				_, e = w.Write([]byte(content))
+				return e
+			}
 			var group pb.ProductPurchaseGroup
 			if e = decode(o.Group, &group); e != nil {
 				return e
@@ -220,6 +229,57 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			return errors.New("请先配置HiClub用户API Key与机器人摊位")
 		}
 		switch path {
+		case "/api/retail/own-listings":
+			out := &pb.ListProductListingsResp{}
+			in := &pb.ListProductsReq{Stall: proto.String(a.operator("retail").Stall), Pagination: &hi.Pagination{Page: proto.Int32(int32(pageOffset(r)/20 + 1)), Limit: proto.Int32(20)}}
+			if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_market/list_my_listings", in, out); e != nil {
+				return e
+			}
+			send(w, wire(out))
+		case "/api/retail/distributions":
+			out := &pb.ListProductDistributionResp{}
+			in := &pb.ProductStallQuery{Stall: proto.String(a.operator("retail").Stall), Pagination: &hi.Pagination{Page: proto.Int32(int32(pageOffset(r)/20 + 1)), Limit: proto.Int32(20)}}
+			if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_distribution/list", in, out); e != nil {
+				return e
+			}
+			send(w, wire(out))
+		case "/api/retail/listing-status":
+			if r.Method != "POST" {
+				return errors.New("请使用POST")
+			}
+			in := &pb.SetProductListingStatusReq{}
+			var raw json.RawMessage
+			if e := body(r, &raw); e != nil {
+				return e
+			}
+			if e := unwire(raw, in); e != nil {
+				return e
+			}
+			found := false
+			for page := int32(1); ; page++ {
+				own := &pb.ListProductListingsResp{}
+				req := &pb.ListProductsReq{Stall: proto.String(a.operator("retail").Stall), Pagination: &hi.Pagination{Page: &page, Limit: proto.Int32(100)}}
+				if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_market/list_my_listings", req, own); e != nil {
+					return e
+				}
+				for _, l := range own.List {
+					if l.GetUuid() == in.GetUuid() {
+						found = true
+						break
+					}
+				}
+				if found || int64(page)*100 >= own.GetTotal() {
+					break
+				}
+			}
+			if !found {
+				return errors.New("不是本店机器人的自有挂牌")
+			}
+			out := &pb.ProductListing{}
+			if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_market/set_listing_status", in, out); e != nil {
+				return e
+			}
+			send(w, wire(out))
 		case "/api/retail/sellable":
 			out := &pb.ListProductListingsResp{}
 			in := &pb.ListProductsReq{Stall: proto.String(a.operator("retail").Stall), Pagination: &hi.Pagination{Page: proto.Int32(int32(pageOffset(r)/20 + 1)), Limit: proto.Int32(20)}}
@@ -458,6 +518,19 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 				var j SupplierJob
 				if e = json.Unmarshal(b, &j); e != nil {
 					return e
+				}
+				if len(j.DeliveryOrder) > 0 {
+					p, e := a.getDelivery(ctx, a.operator("supplier:"+provider).APIKey, j.ID)
+					if e != nil {
+						out = append(out, map[string]any{"id": j.ID, "problem": e.Error()})
+						continue
+					}
+					f := &pb.ProductFulfillment{}
+					if e = decode(j.Result, f); e != nil {
+						return e
+					}
+					out = append(out, map[string]any{"delivery": wire(p), "fulfillment": wire(f), "stopped": j.Stopped, "supplyCents": j.SupplyCents, "problem": j.LastError})
+					continue
 				}
 				p, e := a.syncSupplierRefund(ctx, provider, &j)
 				if e != nil {

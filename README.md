@@ -141,22 +141,13 @@ scripts/deploy-commerce-prod.sh 只接受正式 tag，在 s20 独立 market-comm
 登录/注册限流 zone 与备份按独立开发版相同判据执行；备份包含配置和逐库 SQLite WAL 提交数据。
 用户自行注册、配置本人 HiClub USER_API 与自己的机器人，生产默认没有连接。
 
-## 机器人可销售目录与应用Logo（开发 v0.1.3）
+## 机器人可销售目录与应用Logo（v0.1.3 起）
 
-承销后台“可销售商品”使用Club公开目录
-\`POST /api/v1/product_market_directory/list_sellable_listings\`，
-输入既有ListProductsReq（stall + pagination），输出既有ListProductListingsResp。
-这是自有**已挂牌**商品与有效承销且仍挂牌商品的并集；未挂牌库存、隐藏/下架商品及退出承销不进入目录。
-过滤、去重和统一分页由Club执行；Listing.stall保持真实供货机器人，不造自加盟或改写供货身份。
-“市场找货”保留全市场搜索和正常加盟；自有挂牌展示来源标识，不提供自加盟按钮。
-本次改动统一目录展示，不新增机器人向自身采购或支付的交易路径；消费者零售选品与既有跨机器人采购仍沿原逻辑。
+经营后台将“自有挂牌”和“承销管理”分别展示；自有挂牌可上/下架与设置零售价，承销管理只列本机器人主动加盟的商品。
 
-“我的终端应用”改为选择PNG/JPG文件（2MB内），本地预览，保存时上传。
-取消选择不写服务器；已保存Logo作为不可变公开资产随portal.db一并备份。
-登记到机器人先保存当前表单，避免登记旧名称或旧Logo。
-HiClub Web直接使用现有HiUpload与Source.UploadLogo，终端应用协议不变。
+扫码店铺和HiClub公开摊位均采用Club的统一待售目录 ProductMarketDirectory.ListStallListings：自己的已上架商品 + 有效承销且仍上架的商品。未上架库存、隐藏/下架及已退出承销商品不进入目录。消费者不按来源分组。本地catalog只保存人民币零售价及在线下单开关，不作为商品展示白名单；未单独设价时沿用商品明确的人民币参考价，不做代币兑换。未定价或暂停下单的商品仍可浏览。
 
-Mini真实验收：固定COMMERCE_CHECK_RUN运行tools/check-sellable-logo.cjs，
-设置既有PLAYWRIGHT_MODULE/CHROMIUM_PATH及NODE_EXTRA_CA_CERTS（Hi-Lan CA）。
-工具只连接开发环境，使用Mini私有配置，固定检查点避免重复创建商品，不执行代币付款。
-保留命名清楚的开发样例；临时机器人入口使用既有Delete接口清理。
+自有商品下单调用 ProductDelivery.Submit，使用明确的ProductDeliveryOrder，库存与记录归销售机器人。外部零售模拟收款不冒充链上Payment；不创建自加盟关系、采购单或机器人自付款。跨机器人承销仍走ProductTrade和真实代币结算。
+自有订单提交即占用可售库存并计入待发货；供货回调复用SupplierRequest，操作分别为fulfill_delivery/get_delivery，返回既有ProductFulfillmentReport。供应方查询ProductDelivery.Get验证原单。实际出库/数字投递后更新库存；数字交付物仍由本平台收件箱加密保存，消费者须持有原店铺订单才可领取。
+
+对于自有订单，供应方报告FAILED明确表示已停止该单交付，不再重新发货；网络失败应返回失败响应并重试原请求，不报告FAILED。消费者申请未出库退款后，供货后台点击“停止履约”，经营后台再完成零售模拟退款：市场先取消并释放库存，外部再记录法币反向流水。已经出库、停止未确认或提交结果未知均不能直接释放库存/伪装退款成功。原请求、库存变更、订单事件与零售账均保留。

@@ -670,6 +670,9 @@ func portalAsset(w http.ResponseWriter, r *http.Request, name string) error {
 	return e
 }
 func (p *Portal) saveDelivery(merchant string, o *pb.ProductPurchaseOrder, token, content string) error {
+	return p.saveDeliveryContent(merchant, o.GetId(), o.Buyer.GetDid(), token, content)
+}
+func (p *Portal) saveDeliveryContent(merchant, id, buyer, token, content string) error {
 	if token == "" || content == "" {
 		return errors.New("数字交付内容不能为空")
 	}
@@ -681,20 +684,22 @@ func (p *Portal) saveDelivery(merchant string, o *pb.ProductPurchaseOrder, token
 	if e != nil {
 		return e
 	}
-	b, e := sealSecret(c, []byte(content), []byte(o.GetId()+":"+token))
+	b, e := sealSecret(c, []byte(content), []byte(id+":"+token))
 	if e != nil {
 		return e
 	}
-	_, e = p.db.Exec("INSERT INTO deliveries(token,merchant,order_id,buyer,content) VALUES(?,?,?,?,?) ON CONFLICT(order_id) DO NOTHING", token, merchant, o.GetId(), o.Buyer.GetDid(), b)
+	_, e = p.db.Exec("INSERT INTO deliveries(token,merchant,order_id,buyer,content) VALUES(?,?,?,?,?) ON CONFLICT(order_id) DO NOTHING", token, merchant, id, buyer, b)
 	return e
 }
 func (p *Portal) delivery(ctx context.Context, o *pb.ProductPurchaseOrder) (string, error) {
 	if o.GetStatus() != pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_COMPLETE || o.Fulfillment.GetDigital().GetDeliveryId() == "" {
 		return "", errors.New("数字交付尚未完成")
 	}
-	token := o.Fulfillment.GetDigital().GetDeliveryId()
+	return p.deliveryContent(ctx, o.GetId(), o.Buyer.GetDid(), o.Fulfillment.GetDigital().GetDeliveryId())
+}
+func (p *Portal) deliveryContent(ctx context.Context, id, buyer, token string) (string, error) {
 	var b []byte
-	e := p.db.QueryRowContext(ctx, "SELECT content FROM deliveries WHERE token=? AND order_id=? AND buyer=?", token, o.GetId(), o.Buyer.GetDid()).Scan(&b)
+	e := p.db.QueryRowContext(ctx, "SELECT content FROM deliveries WHERE token=? AND order_id=? AND buyer=?", token, id, buyer).Scan(&b)
 	if e != nil {
 		return "", errors.New("交付不在本平台收件箱，请联系店家")
 	}
@@ -706,7 +711,7 @@ func (p *Portal) delivery(ctx context.Context, o *pb.ProductPurchaseOrder) (stri
 	if e != nil {
 		return "", e
 	}
-	b, e = openSecret(c, b, []byte(o.GetId()+":"+token))
+	b, e = openSecret(c, b, []byte(id+":"+token))
 	if e != nil {
 		return "", e
 	}

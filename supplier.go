@@ -38,6 +38,7 @@ type Operation struct {
 type SupplierJob struct {
 	ID            string `json:"id"`
 	Provider      string `json:"provider"`
+	DeliveryOrder []byte `json:"deliveryOrder,omitempty"`
 	Order         []byte `json:"order"`
 	Result        []byte `json:"result"`
 	Stopped       bool   `json:"stopped"`
@@ -152,6 +153,9 @@ func (a *App) supplierDetail(provider, id string) (*pb.ProductDetail, error) {
 }
 func (a *App) callback(ctx context.Context, provider string, in *pb.SupplierRequest) (*pb.SupplierResponse, error) {
 	cfg := a.operator("supplier:" + provider)
+	if in.GetFulfillDelivery() != nil || in.GetGetDelivery() != nil {
+		return a.callbackDelivery(ctx, provider, in)
+	}
 	if in.GetRequestId() == "" {
 		return nil, errors.New("缺少请求ID")
 	}
@@ -241,6 +245,9 @@ func (a *App) deliverWithInput(ctx context.Context, provider, id, action string,
 	if e := a.store.get("supplier_jobs", id, &j); e != nil || j.Provider != provider {
 		return errors.New("履约任务不存在或无权访问")
 	}
+	if len(j.DeliveryOrder) > 0 {
+		return a.deliverOwn(ctx, &j, action, in)
+	}
 	cfg := a.operator("supplier:" + provider)
 	o, e := a.getOrder(ctx, cfg.APIKey, id)
 	if e != nil {
@@ -269,9 +276,19 @@ func (a *App) deliverWithInput(ctx context.Context, provider, id, action string,
 	if o.GetStatus() != pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_FULFILLMENT || j.Stopped {
 		return errors.New("当前任务不可继续交付")
 	}
+	return a.applyDeliveryAction(ctx, &j, o.Line.Product, o.Line.Fulfillment, o.Line.GetQuantity(), action, in)
+}
+func (a *App) applyDeliveryAction(ctx context.Context, job *SupplierJob, product *pb.Product, spec *pb.ProductFulfillmentSpec, quantity int64, action string, in *DeliveryInput) error {
+	j := *job
+	id, provider := j.ID, j.Provider
+	r := &pb.ProductFulfillment{}
+	if e := decode(j.Result, r); e != nil {
+		return e
+	}
+	var e error
 	switch action {
 	case "ship":
-		if o.Line.Fulfillment.GetType() != pb.ProductDeliveryType_PRODUCT_DELIVERY_TYPE_PHYSICAL {
+		if spec.GetType() != pb.ProductDeliveryType_PRODUCT_DELIVERY_TYPE_PHYSICAL {
 			return errors.New("仅实物可模拟寄件")
 		}
 		if r.GetStatus() == pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_SHIPPED {
@@ -291,12 +308,12 @@ func (a *App) deliverWithInput(ctx context.Context, provider, id, action string,
 			r.Reason = proto.String("供货方已登记物流信息")
 		}
 	case "complete":
-		if o.Line.Fulfillment.GetType() != pb.ProductDeliveryType_PRODUCT_DELIVERY_TYPE_PHYSICAL || r.GetStatus() != pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_SHIPPED {
+		if spec.GetType() != pb.ProductDeliveryType_PRODUCT_DELIVERY_TYPE_PHYSICAL || r.GetStatus() != pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_SHIPPED {
 			return errors.New("请先模拟实物发货")
 		}
 		r.Status = pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_COMPLETE.Enum()
 	case "digital":
-		if o.Line.Fulfillment.GetType() != pb.ProductDeliveryType_PRODUCT_DELIVERY_TYPE_DIGITAL {
+		if spec.GetType() != pb.ProductDeliveryType_PRODUCT_DELIVERY_TYPE_DIGITAL {
 			return errors.New("仅数字商品可投递演示收件箱")
 		}
 		if r.GetStatus() == pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_COMPLETE {
@@ -306,7 +323,7 @@ func (a *App) deliverWithInput(ctx context.Context, provider, id, action string,
 			return errors.New("数字任务不能重复交付")
 		}
 		j.DeliveryToken = newID()
-		j.Artifact = fmt.Sprintf("HiClub 数字交付演示\n商品：%s\n采购单：%s\n数量：%d\n演示兑换码：%s\n投递到本Demo收件箱，未发送外部邮件。\n", o.Line.Product.GetInfo().GetName(), id, o.Line.GetQuantity(), newID())
+		j.Artifact = fmt.Sprintf("HiClub 数字交付演示\n商品：%s\n采购单：%s\n数量：%d\n演示兑换码：%s\n投递到本Demo收件箱，未发送外部邮件。\n", product.GetInfo().GetName(), id, quantity, newID())
 		r.Status = pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_COMPLETE.Enum()
 		r.Result = &pb.ProductFulfillment_Digital{Digital: &pb.ProductDigitalDelivery{DeliveryId: proto.String(j.DeliveryToken), State: proto.String("delivered")}}
 		r.Reason = proto.String("演示交付物已保存至Demo收件箱，未发送外部邮件")
@@ -334,17 +351,32 @@ func (a *App) report(ctx context.Context, j *SupplierJob) error {
 	if e := decode(j.Result, r); e != nil {
 		return e
 	}
+	var out proto.Message = &pb.ProductPurchaseOrder{}
+	path := "product_trade/report_fulfillment"
+	if len(j.DeliveryOrder) > 0 {
+		out = &pb.ProductDeliveryOrder{}
+		path = "product_delivery/report_fulfillment"
+	}
 	if a.deliveries != nil && j.Artifact != "" {
-		var order pb.ProductPurchaseOrder
-		if e := decode(j.Order, &order); e != nil {
-			return e
+		var e error
+		if len(j.DeliveryOrder) > 0 {
+			var order pb.ProductDeliveryOrder
+			if e = decode(j.DeliveryOrder, &order); e != nil {
+				return e
+			}
+			e = a.deliveries.saveDeliveryContent(a.merchantID, order.GetId(), order.Seller.GetDid(), j.DeliveryToken, j.Artifact)
+		} else {
+			var order pb.ProductPurchaseOrder
+			if e = decode(j.Order, &order); e != nil {
+				return e
+			}
+			e = a.deliveries.saveDelivery(a.merchantID, &order, j.DeliveryToken, j.Artifact)
 		}
-		if e := a.deliveries.saveDelivery(a.merchantID, &order, j.DeliveryToken, j.Artifact); e != nil {
+		if e != nil {
 			return e
 		}
 	}
-	out := &pb.ProductPurchaseOrder{}
-	e := a.market.Call(ctx, a.operator("supplier:"+j.Provider).APIKey, "product_trade/report_fulfillment", &pb.ProductFulfillmentReport{OrderId: proto.String(j.ID), Fulfillment: r}, out)
+	e := a.market.Call(ctx, a.operator("supplier:"+j.Provider).APIKey, path, &pb.ProductFulfillmentReport{OrderId: proto.String(j.ID), Fulfillment: r}, out)
 	j.LastError = ""
 	if e != nil {
 		j.LastError = e.Error()

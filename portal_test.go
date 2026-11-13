@@ -290,16 +290,30 @@ func TestPortalPublicCatalogPaginatesBeyondOnePage(t *testing.T) {
 	defer done()
 	a.cfg.Retail = Operator{Stall: "b", APIKey: "controlled"}
 	a.market = fakeMarket{func(key, path string, in, out proto.Message) error {
-		listing := fixtureListing()
-		listing.Product.Id = in.(*pb.GetProductListingReq).ProductId
-		proto.Merge(out, listing)
+		if path != "product_market_directory/list_stall_listings" || key != "controlled" {
+			t.Fatal(key, path)
+		}
+		req := in.(*pb.ListProductsReq)
+		if req.GetStall() != "b" || req.Pagination.GetLimit() != 20 {
+			t.Fatal(req)
+		}
+		result := &pb.ListProductListingsResp{Total: proto.Int64(43)}
+		start := int(req.Pagination.GetPage()-1) * 20
+		for i := start; i < start+20 && i < 43; i++ {
+			l := fixtureListing()
+			l.Product.Id = proto.String(fmt.Sprintf("product-%03d", i))
+			l.Product.Info.Pricing.CnyAmount = proto.String("1.00")
+			if i%2 == 0 {
+				l.Stall.Did = "b"
+			}
+			result.List = append(result.List, l)
+		}
+		proto.Merge(out, result)
 		return nil
 	}}
-	for i := 0; i < 43; i++ {
-		id := fmt.Sprintf("product-%03d", i)
-		if e = a.store.put("catalog", id, "retail", CatalogItem{ProductID: id, UnitCents: 100, Enabled: true}); e != nil {
-			t.Fatal(e)
-		}
+	// A single local price override must not truncate the live 43-item market catalogue.
+	if e = a.store.put("catalog", "product-000", "retail", CatalogItem{ProductID: "product-000", UnitCents: 199, Enabled: true}); e != nil {
+		t.Fatal(e)
 	}
 	root := "/commerce/store/" + m.Slug
 	customer := portalRegister(t, p, root, "customer.paged")

@@ -96,5 +96,5 @@ try{
  await ctx.storageState({path:path.join(dir,'manager-cookies.json')});
  console.log(JSON.stringify({passed:true,dir,products:s.products,robot:own.stall,entryUrl:me.entryUrl}));
 }finally{await browser.close()}
-})().catch(e=>{console.error(e.stack);process.exitCode=1});
+})().catch(e=>{console.error(e.name+': '+e.message.split('\nCall log:')[0]);process.exitCode=1});
 

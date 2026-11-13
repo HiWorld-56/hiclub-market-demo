@@ -33,7 +33,7 @@
   if(e.target.id!=='profile-logo')return;
   const file=e.target.files[0];if(!file)return;
   if(!['image/png','image/jpeg'].includes(file.type)||file.size>2*1024*1024){
-   e.target.value='';document.querySelector('#form-error').textContent='请选择不超过2MB的PNG或JPG图片';return
+   e.target.value='';clearLogoPreview();document.querySelector('#profile-logo-preview').src=P.merchant.logo||location.origin+P.assetRoot+'logo.png';document.querySelector('#form-error').textContent='请选择不超过2MB的PNG或JPG图片';return
   }
   clearLogoPreview();logoPreview=URL.createObjectURL(file);
   document.querySelector('#profile-logo-preview').src=logoPreview;

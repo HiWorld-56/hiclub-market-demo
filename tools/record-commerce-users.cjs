@@ -44,7 +44,7 @@ async function tab(p,label){await click(p,p.getByRole('button',{name:label,exact
 async function supplierProducts(p){return api(p,'/commerce/api/business/supplier/supply/products?page=1')}
 async function closePages(){for(const [role,s] of Object.entries(sessions)){if(s.page.isClosed())continue;const v=s.record?s.page.video():null;await s.page.close();if(v){const raw=path.relative(dir,await v.path());for(const x of state.scenes.filter(x=>x.pageRole===role&&!x.raw))x.raw=raw}}save();fs.writeFileSync(path.join(dir,'scenes.json'),JSON.stringify(state.scenes,null,2),{mode:0o600})}
 (async()=>{try{
- browser=await chromium.launch({headless:false,executablePath:process.env.CHROMIUM_PATH,ignoreDefaultArgs:['--hide-scrollbars'],args:['--window-position=20,20','--window-size=1488,1010']});
+ browser=await chromium.launch({headless:mobile,executablePath:process.env.CHROMIUM_PATH,ignoreDefaultArgs:['--hide-scrollbars'],args:['--window-position=20,20','--window-size=1488,1010']});
  await scene('supplier-login','supply',mobile?'供应链人员：登录供应后台':'供应链人员：注册并登录供应后台',[
  '每个供应商使用自己的经营账号，数据独立。',
  '首次使用先注册；已有账号直接登录。',

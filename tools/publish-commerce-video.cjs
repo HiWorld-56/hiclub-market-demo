@@ -4,7 +4,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const dir=path.resolve(process.argv[2]||'');
 const id='57f31247-ca54-440a-a92b-9a3b8a5fc1c5',parent='d3809939-e416-4979-a3a6-1951c4ae885c';
 const base='https://docs.mados.net',docURL=base+'/doc/hiclub-NbBnp31upQ';
-const privateDir=path.join(os.homedir(),'.config/hi/market-commerce-dev/recordings-users/20261113-204800');
+const run=JSON.parse(fs.readFileSync(path.join(dir,'proof-public.json'))).run;
+if(!/^\d{8}-\d{6}$/.test(run||''))throw Error('缺少原录制ID');
+const privateDir=path.join(os.homedir(),'.config/hi/market-commerce-dev/recordings-users',run);
 const checkpoint=path.join(privateDir,'outline-upload-private.json');
 const sum=b=>crypto.createHash('sha256').update(b).digest('hex');
 (async()=>{

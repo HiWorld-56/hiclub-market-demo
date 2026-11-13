@@ -141,7 +141,7 @@ scripts/deploy-commerce-prod.sh 只接受正式 tag，在 s20 独立 market-comm
 登录/注册限流 zone 与备份按独立开发版相同判据执行；备份包含配置和逐库 SQLite WAL 提交数据。
 用户自行注册、配置本人 HiClub USER_API 与自己的机器人，生产默认没有连接。
 
-## 机器人可销售目录与应用Logo（开发 v0.1.3）
+## 机器人可销售目录与应用Logo（v0.1.3 起）
 
 承销后台“可销售商品”使用Club公开目录
 \`POST /api/v1/product_market_directory/list_sellable_listings\`，

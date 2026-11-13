@@ -52,7 +52,7 @@ if(cfg.marketUrl!=='https://hiclub-http-api.hi.lan')throw Error('Controlled dev 
   await post(retail,'/retail/catalog',()=>retail.getByRole('button',{name:'保存',exact:true}).click());state.cataloged=true;save()
  }
  await retail.getByRole('button',{name:'零售在售',exact:true}).click();await snap(retail,'retailer-catalog');
- await login(consumer,'consumer',state.entryUrl);await consumer.getByRole('button',{name:'查看商品',exact:true}).first().waitFor();await snap(consumer,'consumer-store');
+ await login(consumer,'consumer',state.entryUrl);if(!await consumer.evaluate(()=>{const k=sessionKey('controlled-checkpoint');stateSet('controlled-checkpoint','request');const ok=k.includes(portal.merchant.id)&&k.includes(portal.subject)&&sessionStorage.getItem(k)==='request';stateRemove('controlled-checkpoint');return ok}))throw Error('Account request checkpoints not scoped');await consumer.getByRole('button',{name:'查看商品',exact:true}).first().waitFor();await snap(consumer,'consumer-store');
  if(!state.retailOrderId){
   await consumer.getByRole('button',{name:'查看商品',exact:true}).first().click();await consumer.getByRole('button',{name:'立即购买',exact:true}).click();
   await consumer.locator('[name=email]').fill('acceptance@example.com');
@@ -83,6 +83,6 @@ if(cfg.marketUrl!=='https://hiclub-http-api.hi.lan')throw Error('Controlled dev 
  await consumer.setViewportSize({width:390,height:844});await snap(consumer,'consumer-mobile');if(await consumer.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('Mobile storefront overflow');
  await retail.setViewportSize({width:1024,height:600});await retail.getByRole('button',{name:'终端应用',exact:true}).click();await retail.getByRole('button',{name:'保存',exact:true}).scrollIntoViewIfNeeded();await snap(retail,'manager-short');
  if(errors.length)throw Error(errors.join(';'));
- const proof={passed:true,env:'dev',version:me.version,run:state.run,independentManagers:true,registeredConsumer:true,productId:state.productId,retailOrderId:state.retailOrderId,entryUrl:state.entryUrl,terminalEntryId:state.terminalEntry,realTokenConfirmed:state.confirmed,digitalDeliveredAcrossMerchants:state.delivered,consumerDownloadVerified:true,consumerOrderAfterRelogin:true,completedRefundHidden:true,mobileNoOverflow:true};
+ const proof={passed:true,env:'dev',version:me.version,run:state.run,independentManagers:true,registeredConsumer:true,productId:state.productId,retailOrderId:state.retailOrderId,entryUrl:state.entryUrl,terminalEntryId:state.terminalEntry,realTokenConfirmed:state.confirmed,digitalDeliveredAcrossMerchants:state.delivered,consumerDownloadVerified:true,consumerOrderAfterRelogin:true,completedRefundHidden:true,accountRequestCheckpointsScoped:true,mobileNoOverflow:true};
  fs.writeFileSync(path.join(dir,'proof-public.json'),JSON.stringify(proof,null,2),{mode:0o600});console.log(JSON.stringify(proof))
 }finally{if(browser)await browser.close()}})().catch(e=>{console.error(e.stack);process.exit(1)});

@@ -22,6 +22,7 @@
   if(slug){const meta=await P.request('meta');P.merchant=meta.merchant;window.demoVersion=meta.version;window.demoEnvironment=meta.env==='prod'?'生产环境':'开发环境';await P.request('me')}
   else{const me=await P.request('me');P.merchant=me.merchant;P.entryUrl=me.entryUrl;window.demoVersion=me.version;window.demoEnvironment=me.env==='prod'?'生产环境':'开发环境'}
   document.querySelector('#environment').textContent=window.demoEnvironment;
+  if(P.merchant?.logo)document.querySelector('.brand .logo').innerHTML='<img class="brand-logo" src="'+esc(P.merchant.logo)+'" alt="">';
   if(slug){document.querySelector('.brand-label').textContent=P.merchant.name;document.title=P.merchant.name;document.querySelector('#portal-nav').innerHTML=action('password','修改密码')+action('logout','退出登录');document.querySelector('.brand').href=root+'/'}
   else document.querySelector('#portal-nav').innerHTML='<a href="/commerce/" '+(!supplier?'class="active"':'')+'>承销后台</a><a href="/commerce/?workspace=supply" '+(supplier?'class="active"':'')+'>供应后台</a>'+action('shop-profile','终端应用')+action('password','修改密码');
  };
@@ -31,7 +32,7 @@
   if(a==='logout'){await P.request('logout',{});P.login();return true}
   if(a==='shop-profile'){
    modal('我的终端应用'+help('固定模板，每个经营账号有独立入口与消费者账户。发布后可登记到承销机器人，或在HiClub机器人“终端应用”配置。'),
-    '<form id="portal-profile">'+field('应用名称','name',P.merchant.name,'required maxlength="80"')+field('Logo HTTPS 地址','logo',P.merchant.logo||location.origin+P.assetRoot+'digital.svg','type="url" required')+'<label><input name="enabled" type="checkbox" '+(P.merchant.enabled?'checked':'')+'> 发布店铺</label><div class="field"><label>专属入口</label><a target="_blank" rel="noopener" href="'+esc(P.entryUrl)+'">'+esc(P.entryUrl)+'</a></div></form>',
+    '<form id="portal-profile">'+field('应用名称','name',P.merchant.name,'required maxlength="80"')+field('Logo HTTPS 地址','logo',P.merchant.logo||location.origin+P.assetRoot+'logo.png','type="url" required')+'<label><input name="enabled" type="checkbox" '+(P.merchant.enabled?'checked':'')+'> 发布店铺</label><div class="field"><label>专属入口</label><a target="_blank" rel="noopener" href="'+esc(P.entryUrl)+'">'+esc(P.entryUrl)+'</a></div></form>',
     action('copy-entry','复制入口')+action('publish-entry','登记到承销机器人')+action('save-profile','保存','','primary'));return true
   }
   if(a==='save-profile'){const f=dc.querySelector('form');if(!f.reportValidity())return true;const v=Object.fromEntries(new FormData(f));await P.request('profile',{name:v.name,logo:v.logo,enabled:v.enabled==='on'});dlg.close();await P.boot();toast('终端应用已保存');return true}

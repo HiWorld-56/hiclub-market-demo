@@ -43,8 +43,9 @@ type Checkout struct {
 	Target      json.RawMessage `json:"target"`
 }
 
-func (a *App) catalog(ctx context.Context) ([]any, error) {
-	raw, e := a.store.list("catalog", "retail", 100, 0)
+func (a *App) catalog(ctx context.Context) ([]any, error) { return a.catalogPage(ctx, 100, 0) }
+func (a *App) catalogPage(ctx context.Context, limit, offset int) ([]any, error) {
+	raw, e := a.store.list("catalog", "retail", limit, offset)
 	if e != nil {
 		return nil, e
 	}

@@ -68,7 +68,13 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			send(w, []any{})
 			return nil
 		}
-		out, e := a.catalog(ctx)
+		var out []any
+		var e error
+		if a.deliveries != nil {
+			out, e = a.catalogPage(ctx, 20, pageOffset(r))
+		} else {
+			out, e = a.catalog(ctx)
+		}
 		if e != nil {
 			return e
 		}

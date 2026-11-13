@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	hi "github.com/HiWorld-56/hi-proto/go/hi"
 	pb "github.com/HiWorld-56/hi-proto/go/hi/club"
 	"google.golang.org/protobuf/proto"
 )
@@ -481,6 +482,25 @@ func (p *Portal) route(w http.ResponseWriter, r *http.Request) error {
 			if !op.ready() {
 				return errors.New("请先配置承销机器人")
 			}
+			directory := &pb.ListTerminalApplicationsResp{}
+			if e = a.market.Call(r.Context(), op.APIKey, "terminal_application_manage/list", &pb.TerminalApplicationRobotQuery{Robot: proto.String(op.Stall), Pagination: &hi.Pagination{Page: proto.Int32(1), Limit: proto.Int32(100)}}, directory); e != nil {
+				return e
+			}
+			entry := p.cfg.PublicURL + "/store/" + m.Slug + "/"
+			spec := &pb.TerminalApplicationSpec{Name: proto.String(m.Name), Logo: proto.String(m.Logo), EntryUrl: proto.String(entry)}
+			for _, existing := range directory.List {
+				if existing.Application.GetEntryUrl() == entry {
+					out := &pb.TerminalApplication{}
+					if e = a.market.Call(r.Context(), op.APIKey, "terminal_application_manage/update", &pb.UpdateTerminalApplicationReq{Id: existing.Id, Application: spec}, out); e != nil {
+						return e
+					}
+					send(w, wire(out))
+					return nil
+				}
+			}
+			if directory.GetTotal() > 100 {
+				return errors.New("终端入口较多，请在HiClub机器人中管理")
+			}
 			out := &pb.TerminalApplication{}
 			e = a.market.Call(r.Context(), op.APIKey, "terminal_application_manage/create", &pb.CreateTerminalApplicationReq{Robot: proto.String(op.Stall), Application: &pb.TerminalApplicationSpec{Name: proto.String(m.Name), Logo: proto.String(m.Logo), EntryUrl: proto.String(p.cfg.PublicURL + "/store/" + m.Slug + "/")}}, out)
 			if e != nil {
@@ -647,7 +667,7 @@ func (p *Portal) storefront(w http.ResponseWriter, r *http.Request, path string)
 	return a.serveAPI(w, withPortalPrincipal(r, "consumer", u.ID), "/api/shop/"+op)
 }
 func portalAsset(w http.ResponseWriter, r *http.Request, name string) error {
-	mime := map[string]string{"portal.html": "text/html; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "style.css": "text/css; charset=utf-8", "portal.js": "text/javascript; charset=utf-8", "portal.css": "text/css; charset=utf-8", "mug.svg": "image/svg+xml", "digital.svg": "image/svg+xml"}
+	mime := map[string]string{"logo.png": "image/png", "portal.html": "text/html; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "style.css": "text/css; charset=utf-8", "portal.js": "text/javascript; charset=utf-8", "portal.css": "text/css; charset=utf-8", "mug.svg": "image/svg+xml", "digital.svg": "image/svg+xml"}
 	t, ok := mime[name]
 	if !ok {
 		http.NotFound(w, r)

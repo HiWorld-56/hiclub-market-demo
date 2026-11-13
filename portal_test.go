@@ -327,3 +327,31 @@ func TestPortalPublicCatalogPaginatesBeyondOnePage(t *testing.T) {
 		t.Fatal("catalog truncated")
 	}
 }
+
+func TestCompletedRetailOrderCannotRegisterRefundIntent(t *testing.T) {
+	a := appForTest(t)
+	o := fixtureOrder()
+	o.Status = pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_COMPLETE.Enum()
+	a.market = fakeMarket{func(key, path string, in, out proto.Message) error {
+		if path != "product_trade/get" {
+			t.Fatalf("unexpected mutation: %s", path)
+		}
+		proto.Merge(out, o)
+		return nil
+	}}
+	retail := RetailOrder{ID: "complete-retail", Consumer: "customer", RequestUUID: newID(), RetailPaid: true, Group: encode(&pb.ProductPurchaseGroup{Orders: []*pb.ProductPurchaseOrder{o}})}
+	key := retail.Consumer + ":" + retail.RequestUUID
+	if e := a.store.put("retail_orders", key, retail.Consumer, retail); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := a.requestRetailRefund(context.Background(), retail.ID, retail.Consumer); e == nil {
+		t.Fatal("completed order accepted refund")
+	}
+	var saved RetailOrder
+	if e := a.store.get("retail_orders", key, &saved); e != nil {
+		t.Fatal(e)
+	}
+	if saved.RefundRequested {
+		t.Fatal("rejected refund persisted as requested")
+	}
+}

@@ -175,6 +175,16 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 				if e != nil {
 					return e
 				}
+				if a.deliveries != nil {
+					content, e := a.deliveries.delivery(ctx, current)
+					if e != nil {
+						return e
+					}
+					w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+					w.Header().Set("Content-Disposition", "attachment; filename=delivery.txt")
+					_, e = w.Write([]byte(content))
+					return e
+				}
 				var j SupplierJob
 				if a.store.get("supplier_jobs", p.GetId(), &j) == nil && j.Artifact != "" && current.GetStatus() == pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_COMPLETE && current.Fulfillment.GetDigital().GetDeliveryId() == j.DeliveryToken {
 					w.Header().Set("Content-Type", "text/plain; charset=utf-8")

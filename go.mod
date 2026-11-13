@@ -3,7 +3,7 @@ module github.com/HiWorld-56/hiclub-market-demo
 go 1.25.8
 
 require (
-	github.com/HiWorld-56/hi-proto v1.5.55-dev.1
+	github.com/HiWorld-56/hi-proto v1.5.55
 	github.com/mattn/go-sqlite3 v1.14.22
 	github.com/shopspring/decimal v1.4.0
 	google.golang.org/protobuf v1.36.11

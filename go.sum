@@ -8,6 +8,8 @@ github.com/HiWorld-56/hi-proto v1.5.54 h1:KQzuclAiOTMN5aKKMCHuPxTfWMR5nEYQySCPye
 github.com/HiWorld-56/hi-proto v1.5.54/go.mod h1:s5uxokywBp8xwciuFzmQbadFZ0YRxFkmbzkCRgVn5cM=
 github.com/HiWorld-56/hi-proto v1.5.55-dev.1 h1:2ZINVv1Vy+iUGqWafOH+EDE1Xsp3QXx9YlurZGeyB08=
 github.com/HiWorld-56/hi-proto v1.5.55-dev.1/go.mod h1:s5uxokywBp8xwciuFzmQbadFZ0YRxFkmbzkCRgVn5cM=
+github.com/HiWorld-56/hi-proto v1.5.55 h1:Ngp9F7GyctC5i41MwcUXRvfBH5OK4e1mx+Pxa/zNhvI=
+github.com/HiWorld-56/hi-proto v1.5.55/go.mod h1:s5uxokywBp8xwciuFzmQbadFZ0YRxFkmbzkCRgVn5cM=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
 github.com/go-logr/logr v1.4.3 h1:CjnDlHq8ikf6E492q6eKboGOC0T8CDaOvkHCIg8idEI=

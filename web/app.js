@@ -29,7 +29,7 @@ function field(label,name,value='',attrs=''){return '<div class="field"><label f
 function formValues(){return Object.fromEntries(new FormData(dc.querySelector('form')).entries())}
 function cents(s){if(!/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/.test(s))throw Error('人民币金额最多两位小数');const [a,b='']=s.split('.');return Number(a)*100+Number(b.padEnd(2,'0'))}
 function pager(count){return '<div class="pagination">'+action('prev','← 上一页','',page<=1?'disabled':'')+'<span>第 '+page+' 页</span>'+action('next','下一页 →','',count<20?'disabled':'')+'</div>'}
-function tabs(items){return '<div class="tabs">'+items.map(([k,t])=>'<button data-tab="'+k+'" class="'+(tab===k?'active':'')+'">'+t+'</button>').join('')+'</div>'}
+function tabs(items){if(portal&&!role&&portal.merchant?.enabled===false)items=items.filter(x=>x[0]==='orders');return '<div class="tabs">'+items.map(([k,t])=>'<button data-tab="'+k+'" class="'+(tab===k?'active':'')+'">'+t+'</button>').join('')+'</div>'}
 function productCell(p){return '<div class="cell-product">'+image(p.info?.images?.[0]?.url)+'<div><strong>'+esc(p.info?.name||'商品暂不可用')+'</strong>'+idline(p.id)+'</div></div>'}
 function login(){if(portal){portal.login();return}shell('<div class="panel login"><div class="logo">Hi</div><h1>'+(provider?'供应链 '+esc(provider.toUpperCase())+' 后台':'承销运营')+'</h1><form id="login-form">'+field('账号','username','', 'autocomplete="username" required')+field('密码','password','','type="password" autocomplete="current-password" required')+'<div id="login-error" class="problem" hidden></div><button class="primary" type="submit">登录</button></form></div>')}
 async function refresh(){

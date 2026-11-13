@@ -4,14 +4,14 @@
  const supplier=!slug&&new URLSearchParams(location.search).get('workspace')==='supply';
  const root=slug?'/commerce/store/'+encodeURIComponent(slug):'/commerce';
  const P=window.marketPortal={provider:supplier?'supply':null,role:slug?null:supplier?'supplier:supply':'retail',assetRoot:'/commerce/assets/',storeAPI:root+'/api',entryUrl:'',merchant:null};
- P.decorate=content=>content.replaceAll('模拟实物发货','登记发货').replaceAll('投递演示数字商品','投递数字商品').replaceAll('模拟签收完成','确认签收完成').replaceAll('已模拟发货','已发货').replaceAll('供应链 SUPPLY','供应后台');
+ P.decorate=content=>(!P.role&&P.merchant?.enabled===false?'<div class="statusrow">'+badge('暂停营业','warn')+'</div>':'')+content.replaceAll('模拟实物发货','登记发货').replaceAll('投递演示数字商品','投递数字商品').replaceAll('模拟签收完成','确认签收完成').replaceAll('已模拟发货','已发货').replaceAll('供应链 SUPPLY','供应后台');
  P.apiPath=route=>slug?root+'/api'+route.replace(/^\/shop/,''):'/commerce/api/business'+route;
  P.request=async(route,data)=>{
   const res=await fetch(root+'/api/'+route,{method:data===undefined?'GET':'POST',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
   const out=await res.json();if(!res.ok||out.error)throw Error(out.error||'请求失败');return out
  };
  P.login=(register=false)=>{
-  shell('<div class="panel login"><div class="logo">Hi</div><h1>'+esc(slug?P.merchant?.name||'欢迎光临':register?'创建经营账号':'经营管理登录')+'</h1><form id="login-form" data-register="'+register+'">'+field('账号','login','','autocomplete="username" pattern="[a-zA-Z0-9][a-zA-Z0-9_.@+-]{2,79}" required')+(register?field(slug?'昵称':'经营名称','name','','required maxlength="80"'):'')+field('密码','password','','type="password" minlength="12" maxlength="128" autocomplete="'+(register?'new-password':'current-password')+'" required')+'<div id="login-error" class="problem" hidden></div><button class="primary" type="submit">'+(register?'注册并登录':'登录')+'</button></form><div class="actions">'+action(register?'login-view':'register-view',register?'已有账号，去登录':'没有账号，注册')+'</div></div>');
+  shell('<div class="panel login"><div class="logo">Hi</div><h1>'+esc(slug?P.merchant?.name||'欢迎光临':register?'创建经营账号':'经营管理登录')+'</h1><form id="login-form" data-register="'+register+'">'+field('账号','login','','autocomplete="username" pattern="[a-zA-Z0-9][a-zA-Z0-9_.@+-]{2,79}" required')+(register?field(slug?'昵称':'经营名称','name','','required maxlength="80"'):'')+field('密码','password','','type="password" minlength="12" maxlength="128" autocomplete="'+(register?'new-password':'current-password')+'" required')+'<div id="login-error" class="problem" hidden></div><button class="primary" type="submit">'+(register?'注册并登录':'登录')+'</button></form><div class="actions">'+(slug&&P.merchant?.enabled===false?badge('暂停营业，可登录查询原订单','warn'):action(register?'login-view':'register-view',register?'已有账号，去登录':'没有账号，注册'))+'</div></div>');
  };
  P.submit=async f=>{
   if(f.id!=='login-form')return;
@@ -19,7 +19,7 @@
   catch(e){const el=document.querySelector('#login-error');el.hidden=false;el.textContent=e.message}
  };
  P.boot=async()=>{
-  if(slug){const meta=await P.request('meta');P.merchant=meta.merchant;window.demoVersion=meta.version;window.demoEnvironment=meta.env==='prod'?'生产环境':'开发环境';P.subject=(await P.request('me')).id}
+  if(slug){const meta=await P.request('meta');P.merchant=meta.merchant;window.demoVersion=meta.version;window.demoEnvironment=meta.env==='prod'?'生产环境':'开发环境';P.subject=(await P.request('me')).id;if(!P.merchant.enabled)tab='orders'}
   else{const me=await P.request('me');P.merchant=me.merchant;P.subject=me.account.id;P.entryUrl=me.entryUrl;window.demoVersion=me.version;window.demoEnvironment=me.env==='prod'?'生产环境':'开发环境'}
   document.querySelector('#environment').textContent=window.demoEnvironment;
   if(P.merchant?.logo)document.querySelector('.brand .logo').innerHTML='<img class="brand-logo" src="'+esc(P.merchant.logo)+'" alt="">';

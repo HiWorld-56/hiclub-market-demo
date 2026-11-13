@@ -624,11 +624,14 @@ func (p *Portal) storefront(w http.ResponseWriter, r *http.Request, path string)
 		return errors.New("店铺不存在")
 	}
 	m, e := p.merchant("slug", parts[0])
-	if e != nil || !m.Enabled {
-		return errors.New("店铺暂未开放")
+	if e != nil {
+		return errors.New("店铺不存在")
 	}
 	root := "/commerce/store/" + m.Slug
 	action := strings.Join(parts[1:], "/")
+	if !m.Enabled && (action == "api/register" || action == "api/catalog" || action == "api/detail" || action == "api/checkout") {
+		return errors.New("店铺暂未开放，仅支持已有用户查询订单")
+	}
 	if action == "" && r.Method == "GET" {
 		return portalAsset(w, r, "portal.html")
 	}

@@ -355,3 +355,46 @@ func TestCompletedRetailOrderCannotRegisterRefundIntent(t *testing.T) {
 		t.Fatal("rejected refund persisted as requested")
 	}
 }
+
+func TestPausedStorePreservesExistingConsumerOrderAccess(t *testing.T) {
+	p := portalForTest(t)
+	manager := portalRegister(t, p, "/commerce", "store.paused")
+	r := httptest.NewRequest("GET", "/", nil)
+	r.AddCookie(manager)
+	u, _ := p.principal(r, "manager")
+	m, _ := p.merchant("owner", u.ID)
+	p.db.Exec("UPDATE merchants SET enabled=1 WHERE id=?", m.ID)
+	root := "/commerce/store/" + m.Slug
+	consumer := portalRegister(t, p, root, "buyer.paused")
+	r = httptest.NewRequest("GET", "/", nil)
+	r.AddCookie(consumer)
+	buyer, _ := p.principal(r, m.ID)
+	a, done, e := p.runtime(m)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer done()
+	a.cfg.Retail = Operator{Stall: "b", APIKey: "controlled"}
+	owner := fingerprint([]byte(buyer.ID))
+	o := RetailOrder{ID: "past-purchase", Consumer: owner, RequestUUID: newID(), RetailPaid: true}
+	if e = a.store.put("retail_orders", owner+":"+o.RequestUUID, owner, o); e != nil {
+		t.Fatal(e)
+	}
+	p.db.Exec("UPDATE merchants SET enabled=0 WHERE id=?", m.ID)
+	w := portalCall(p, root+"/api/orders", "GET", nil, consumer)
+	if !strings.Contains(w.Body.String(), "past-purchase") {
+		t.Fatal("pause hid order history", w.Body.String())
+	}
+	w = portalCall(p, root+"/api/catalog", "GET", nil, consumer)
+	if !strings.Contains(w.Body.String(), "暂未开放") {
+		t.Fatal("pause still sells")
+	}
+	w = portalCall(p, root+"/api/orders", "GET", nil, nil)
+	if !strings.Contains(w.Body.String(), "请先登录") {
+		t.Fatal("pause bypassed customer authorization")
+	}
+	w = portalCall(p, root+"/api/register", "POST", map[string]string{"login": "new.buyer", "name": "new", "password": "controlled-password-123"}, nil)
+	if !strings.Contains(w.Body.String(), "暂未开放") {
+		t.Fatal("pause allows new registration")
+	}
+}

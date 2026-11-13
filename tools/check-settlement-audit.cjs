@@ -43,7 +43,7 @@ let browser;
   assert.equal(j.delivery.seller.did,C);assert.equal(j.delivery.supplier.did,C);assert(!j.order);
   state.delivery=j.delivery.id;save();
  }
- const retry=await call(cc,old.entryUrl+'api/checkout',state.checkout);assert.equal(retry.id,state.retail);
+ if(!state.refunded){const retry=await call(cc,old.entryUrl+'api/checkout',state.checkout);assert.equal(retry.id,state.retail);}
  await consumer.getByRole('button',{name:'我的订单',exact:true}).click();
  const orderCard=consumer.locator('article.order').filter({hasText:state.retail});
  if(!state.refunded){

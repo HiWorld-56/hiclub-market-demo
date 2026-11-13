@@ -7,7 +7,7 @@
  P.decorate=content=>(!P.role&&P.merchant?.enabled===false?'<div class="statusrow">'+badge('暂停营业','warn')+'</div>':'')+content.replaceAll('模拟实物发货','登记发货').replaceAll('投递演示数字商品','投递数字商品').replaceAll('模拟签收完成','确认签收完成').replaceAll('已模拟发货','已发货').replaceAll('供应链 SUPPLY','供应后台');
  P.apiPath=route=>slug?root+'/api'+route.replace(/^\/shop/,''):'/commerce/api/business'+route;
  P.request=async(route,data)=>{
-  const res=await fetch(root+'/api/'+route,{method:data===undefined?'GET':'POST',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
+  const res=await fetch(root+'/api/'+route,{method:data===undefined?'GET':'POST',headers:data===undefined||data instanceof FormData?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:data instanceof FormData?data:JSON.stringify(data)});
   const out=await res.json();if(!res.ok||out.error)throw Error(out.error||'请求失败');return out
  };
  P.login=(register=false)=>{
@@ -26,18 +26,44 @@
   if(slug){document.querySelector('.brand-label').textContent=P.merchant.name;document.title=P.merchant.name;document.querySelector('#portal-nav').innerHTML=action('password','修改密码')+action('logout','退出登录');document.querySelector('.brand').href=root+'/'}
   else document.querySelector('#portal-nav').innerHTML='<a href="/commerce/" '+(!supplier?'class="active"':'')+'>承销后台</a><a href="/commerce/?workspace=supply" '+(supplier?'class="active"':'')+'>供应后台</a>'+action('shop-profile','终端应用')+action('password','修改密码');
  };
+ let logoPreview=null;
+ const clearLogoPreview=()=>{if(logoPreview){URL.revokeObjectURL(logoPreview);logoPreview=null}};
+ document.querySelector('#dialog').addEventListener('close',clearLogoPreview);
+ document.addEventListener('change',e=>{
+  if(e.target.id!=='profile-logo')return;
+  const file=e.target.files[0];if(!file)return;
+  if(!['image/png','image/jpeg'].includes(file.type)||file.size>2*1024*1024){
+   e.target.value='';document.querySelector('#form-error').textContent='请选择不超过2MB的PNG或JPG图片';return
+  }
+  clearLogoPreview();logoPreview=URL.createObjectURL(file);
+  document.querySelector('#profile-logo-preview').src=logoPreview;
+  document.querySelector('#form-error').textContent='';
+ });
+ const saveProfile=async()=>{
+  const f=dc.querySelector('#portal-profile');if(!f.reportValidity())return false;
+  const body=new FormData(f),file=body.get('logo');if(!file?.size)body.delete('logo');
+  await P.request('profile',body);await P.boot();return true
+ };
  P.action=async el=>{
   const a=el.dataset.action,id=el.dataset.id;
   if(a==='register-view'||a==='login-view'){P.login(a==='register-view');return true}
   if(a==='logout'){await P.request('logout',{});P.login();return true}
   if(a==='shop-profile'){
    modal('我的终端应用'+help('固定模板，每个经营账号有独立入口与消费者账户。发布后可登记到承销机器人，或在HiClub机器人“终端应用”配置。'),
-    '<form id="portal-profile">'+field('应用名称','name',P.merchant.name,'required maxlength="80"')+field('Logo HTTPS 地址','logo',P.merchant.logo||location.origin+P.assetRoot+'logo.png','type="url" required')+'<label><input name="enabled" type="checkbox" '+(P.merchant.enabled?'checked':'')+'> 发布店铺</label><div class="field"><label>专属入口</label><a target="_blank" rel="noopener" href="'+esc(P.entryUrl)+'">'+esc(P.entryUrl)+'</a></div></form>',
+    '<form id="portal-profile">'+field('应用名称','name',P.merchant.name,'required maxlength="80"')+'<div class="field"><label>应用 Logo '+help('支持PNG、JPG，最大2MB。保存后生效。')+'</label><div class="profile-logo"><img id="profile-logo-preview" src="'+esc(P.merchant.logo||location.origin+P.assetRoot+'logo.png')+'" alt="应用Logo预览"><input id="profile-logo" name="logo" type="file" accept="image/png,image/jpeg" hidden>'+action('choose-profile-logo','上传 / 更换 Logo')+'</div></div>'+'<label><input name="enabled" type="checkbox" '+(P.merchant.enabled?'checked':'')+'> 发布店铺</label><div class="field"><label>专属入口</label><a target="_blank" rel="noopener" href="'+esc(P.entryUrl)+'">'+esc(P.entryUrl)+'</a></div></form>',
     action('copy-entry','复制入口')+action('publish-entry','登记到承销机器人')+action('save-profile','保存','','primary'));return true
   }
-  if(a==='save-profile'){const f=dc.querySelector('form');if(!f.reportValidity())return true;const v=Object.fromEntries(new FormData(f));await P.request('profile',{name:v.name,logo:v.logo,enabled:v.enabled==='on'});dlg.close();await P.boot();toast('终端应用已保存');return true}
+  if(a==='choose-profile-logo'){dc.querySelector('#profile-logo').click();return true}
+  if(a==='save-profile'||a==='publish-entry'){
+   const buttons=[...dc.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
+   dlg.oncancel=e=>e.preventDefault();
+   try{
+    if(!await saveProfile())return true;
+    if(a==='publish-entry')await P.request('publish-entry',{});
+    dlg.close();toast(a==='publish-entry'?'已保存并登记到承销机器人':'终端应用已保存');return true
+   }finally{buttons.forEach(b=>b.disabled=false);dlg.oncancel=null}
+  }
   if(a==='copy-entry'){await navigator.clipboard.writeText(P.entryUrl);toast('已复制专属入口');return true}
-  if(a==='publish-entry'){await P.request('publish-entry',{});toast('入口已登记到承销机器人');return true}
   if(a==='password'){modal('修改密码','<form>'+field('当前密码','current','','type="password" required maxlength="128"')+field('新密码','password','','type="password" required minlength="12" maxlength="128"')+'</form>',action('save-password','保存并重新登录','','primary'));return true}
   if(a==='save-password'){const f=dc.querySelector('form');if(!f.reportValidity())return true;await P.request('password',Object.fromEntries(new FormData(f)));dlg.close();P.login();toast('密码已修改，请重新登录');return true}
   if(a==='ship'||a==='digital'){

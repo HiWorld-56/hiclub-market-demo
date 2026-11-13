@@ -44,7 +44,8 @@ async function refresh(){
   }else{
    const me=await api('/retail/me');connection=me;stall=me.stall?.name||me.stall?.did||me.stallRef||'';
  if(!me.configured||tab==='settings'){tab='settings';renderConnection();return}
-   if(tab==='products')data=await api('/retail/search?page='+page+'&keyword='+encodeURIComponent(stateGet('demo-search')||''));
+   if(tab==='products')data=await api('/retail/sellable?page='+page);
+   else if(tab==='market')data=await api('/retail/search?page='+page+'&keyword='+encodeURIComponent(stateGet('demo-search')||''));
    else data=await api('/retail/'+(tab==='orders'?'orders':tab==='catalog'?'catalog':'fiat')+'?page='+page);
    renderRetail()
   }
@@ -97,13 +98,13 @@ function renderOrders(operator){
 function fiatTable(rows){return '<div class="panel"><div class="table-wrap"><table><thead><tr><th>业务引用</th><th>方向</th><th>金额</th><th>结算方式</th><th>时间</th></tr></thead><tbody>'+rows.map(f=>'<tr><td>'+idline(f.reference)+'</td><td>'+esc({'retail-receipt':'终端零售收款','retail-refund':'终端零售退款','supply-settlement':'供应链结算','supply-reversal':'供应链结算冲销'}[f.direction]||f.direction)+'</td><td class="money">'+money(f.amountCents)+'</td><td>'+badge('法币模拟成功','warn')+'</td><td>'+new Date(f.createdAt*1000).toLocaleString()+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<div class="empty">还没有模拟结算记录。</div>':'')+'</div>'+pager(rows.length)}
 function renderRetail(){
  let content='';
- if(tab==='products'){
+ if(tab==='products'||tab==='market'){
   const rows=data.list||[];
-  content='<div class="search"><input id="search" placeholder="搜索市场商品" value="'+esc(stateGet('demo-search')||'')+'">'+action('search','搜索')+'</div><div class="panel"><div class="table-wrap"><table><thead><tr><th>市场货源</th><th>供货摊位</th><th>采购价</th><th>可售</th><th>操作</th></tr></thead><tbody>'+rows.map(l=>'<tr><td>'+productCell(l.product)+'</td><td>'+esc(l.stall?.name)+idline(l.stall?.did)+'</td><td>'+esc(l.product.info?.pricing?.digital?.amount||'—')+' '+esc(l.product.info?.pricing?.digital?.coin?.name)+'</td><td>'+esc(l.availableQuantity??'未配置')+'</td><td>'+action('join','加盟并选入零售店',l.product.id)+'</td></tr>').join('')+'</tbody></table></div></div>'+pager(rows.length)
+  content=(tab==='market'?'<div class="search"><input id="search" placeholder="搜索市场商品" value="'+esc(stateGet('demo-search')||'')+'">'+action('search','搜索')+'</div>':'')+'<div class="panel"><div class="table-wrap"><table><thead><tr><th>市场货源</th><th>供货摊位</th><th>采购价</th><th>可售</th><th>操作</th></tr></thead><tbody>'+rows.map(l=>'<tr><td>'+productCell(l.product)+'</td><td>'+esc(l.stall?.name)+idline(l.stall?.did)+'</td><td>'+esc(l.product.info?.pricing?.digital?.amount||'—')+' '+esc(l.product.info?.pricing?.digital?.coin?.name)+'</td><td>'+esc(l.availableQuantity??'未配置')+'</td><td>'+(l.stall?.did===(connection?.stall?.did||connection?.stallRef)?badge('自有挂牌','good'):tab==='products'?action('price','选入零售店',l.product.id):action('join','加盟并选入零售店',l.product.id))+'</td></tr>').join('')+'</tbody></table></div></div>'+pager(rows.length)
  }else if(tab==='orders'){content=renderOrders(true)}
  else if(tab==='fiat'){content=fiatTable(data)}
  else{content='<div class="panel"><div class="table-wrap"><table><thead><tr><th>平台商品ID</th><th>本店零售价</th><th>状态</th><th>操作</th></tr></thead><tbody>'+data.map(c=>'<tr><td>'+idline(c.productId)+'</td><td>'+money(c.unitCents)+'</td><td>'+badge(c.enabled?'在售':'停售',c.enabled?'good':'')+'</td><td>'+action('price','调整零售价',c.productId)+'</td></tr>').join('')+'</tbody></table></div></div>'+pager(data.length)}
- shell(heading('承销运营'+help('此店由绑定的机器人承销与采购，用户凭据只代表经营者本人。'),action('settings','连接设置')+action('refresh','刷新')+action('logout','退出登录')+'<a href="'+esc(portal?portal.entryUrl:'/demo/shop')+'">打开零售店 ↗</a>')+'<div class="kpis"><span>采购摊位</span><span class="mono">'+esc(stall)+'</span>'+badge('采购使用真实代币','warn')+'</div>'+tabs([['products','市场选品'],['catalog','零售在售'],['orders','零售与采购订单'],['fiat','模拟法币账']])+content)
+ shell(heading('承销运营'+help('此店由绑定的机器人承销与采购，用户凭据只代表经营者本人。'),action('settings','连接设置')+action('refresh','刷新')+action('logout','退出登录')+'<a href="'+esc(portal?portal.entryUrl:'/demo/shop')+'">打开零售店 ↗</a>')+'<div class="kpis"><span>采购摊位</span><span class="mono">'+esc(stall)+'</span>'+badge('采购使用真实代币','warn')+'</div>'+tabs([['products','可销售商品'],['market','市场找货'],['catalog','零售在售'],['orders','零售与采购订单'],['fiat','模拟法币账']])+content)
 }
 function renderSupplier(){
  let content='';

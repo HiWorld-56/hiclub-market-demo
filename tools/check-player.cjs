@@ -19,7 +19,7 @@ const dir=process.argv[2];if(!dir)throw Error('需要本地公开成片目录');
   if(t<s.at||t>s.end)throw Error('没有停在原讲解节点');
   await p.waitForTimeout(850);
   if(Math.abs(await p.locator('video').evaluate(v=>v.currentTime)-t)>.02)throw Error('讲解未真正暂停');
-  if(s.role==='b'&&s.link===2)await p.screenshot({path:path.join(dir,'player-verified.png')});
+  if((s.role==='b'&&s.link===2)||s.role==='d')await p.screenshot({path:path.join(dir,'player-verified.png')});
   await p.locator('#continue').click();
   await p.waitForFunction(t=>document.querySelector('#prompt').hidden&&document.querySelector('video').currentTime>=t-.08,s.continueAt);
   const ended=s.continueAt>=info.duration-.1;

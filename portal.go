@@ -52,14 +52,15 @@ type runtimeSlot struct {
 	used   time.Time
 }
 type Portal struct {
-	cfg       PortalConfig
-	base      Config
-	db        *sql.DB
-	market    Market
-	key       []byte
-	mu        sync.Mutex
-	runtimes  map[string]*runtimeSlot
-	hashSlots chan struct{}
+	cfg        PortalConfig
+	base       Config
+	db         *sql.DB
+	market     Market
+	key        []byte
+	mu         sync.Mutex
+	runtimes   map[string]*runtimeSlot
+	hashSlots  chan struct{}
+	imageSlots chan struct{}
 }
 
 func sealSecret(c cipher.AEAD, b, aad []byte) ([]byte, error) {
@@ -98,6 +99,7 @@ func (p *Portal) open() error {
 		"CREATE TABLE IF NOT EXISTS merchants(id TEXT PRIMARY KEY,owner TEXT NOT NULL UNIQUE REFERENCES accounts(id),name TEXT NOT NULL,logo TEXT NOT NULL,slug TEXT NOT NULL UNIQUE,enabled INTEGER NOT NULL DEFAULT 0)",
 		"CREATE TABLE IF NOT EXISTS portal_sessions(id TEXT PRIMARY KEY,account TEXT NOT NULL REFERENCES accounts(id),scope TEXT NOT NULL,expires INTEGER NOT NULL)",
 		"CREATE INDEX IF NOT EXISTS portal_session_expiry ON portal_sessions(expires)",
+		"CREATE TABLE IF NOT EXISTS merchant_logos(merchant TEXT NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,id TEXT NOT NULL,content_type TEXT NOT NULL,content BLOB NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(merchant,id))",
 		"CREATE TABLE IF NOT EXISTS auth_attempts(bucket TEXT PRIMARY KEY,window INTEGER NOT NULL,attempts INTEGER NOT NULL)",
 		"CREATE TABLE IF NOT EXISTS deliveries(token TEXT PRIMARY KEY,merchant TEXT NOT NULL,order_id TEXT NOT NULL UNIQUE,buyer TEXT NOT NULL,content BLOB NOT NULL)",
 	}
@@ -113,6 +115,7 @@ func (p *Portal) open() error {
 	}
 	p.runtimes = map[string]*runtimeSlot{}
 	p.hashSlots = make(chan struct{}, 4)
+	p.imageSlots = make(chan struct{}, 2)
 	return nil
 }
 func runPortal(path string) error {
@@ -377,7 +380,7 @@ func (p *Portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Frame-Options", "DENY")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' https: data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	if r.Method != "GET" && r.Method != "POST" {
 		w.WriteHeader(405)
 		return
@@ -396,6 +399,9 @@ func (p *Portal) route(w http.ResponseWriter, r *http.Request) error {
 	if path == "/health" {
 		send(w, map[string]any{"version": version, "env": p.base.Environment, "service": "commerce"})
 		return nil
+	}
+	if strings.HasPrefix(path, "/assets/logos/") {
+		return p.serveLogo(w, r, strings.TrimPrefix(path, "/assets/"))
 	}
 	if strings.HasPrefix(path, "/assets/") {
 		return portalAsset(w, r, strings.TrimPrefix(path, "/assets/"))
@@ -443,32 +449,7 @@ func (p *Portal) route(w http.ResponseWriter, r *http.Request) error {
 			return nil
 		}
 		if path == "/api/profile" && r.Method == "POST" {
-			var in struct {
-				Name    string `json:"name"`
-				Logo    string `json:"logo"`
-				Enabled bool   `json:"enabled"`
-			}
-			if e = body(r, &in); e != nil {
-				return e
-			}
-			in.Name = strings.TrimSpace(in.Name)
-			if in.Name == "" || len([]rune(in.Name)) > 80 || !safePortalURL(in.Logo) {
-				return errors.New("请填写名称与HTTPS Logo地址")
-			}
-			a, done, e := p.runtime(m)
-			if e != nil {
-				return e
-			}
-			defer done()
-			if in.Enabled && !a.operator("retail").ready() {
-				return errors.New("请先配置承销机器人")
-			}
-			_, e = p.db.Exec("UPDATE merchants SET name=?,logo=?,enabled=? WHERE id=? AND owner=?", in.Name, in.Logo, in.Enabled, m.ID, user.ID)
-			if e != nil {
-				return e
-			}
-			send(w, map[string]bool{"ok": true})
-			return nil
+			return p.saveProfile(w, r, m, user)
 		}
 		if path == "/api/password" && r.Method == "POST" {
 			return p.changePassword(w, r, user)

@@ -220,6 +220,13 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			return errors.New("请先配置HiClub用户API Key与机器人摊位")
 		}
 		switch path {
+		case "/api/retail/sellable":
+			out := &pb.ListProductListingsResp{}
+			in := &pb.ListProductsReq{Stall: proto.String(a.operator("retail").Stall), Pagination: &hi.Pagination{Page: proto.Int32(int32(pageOffset(r)/20 + 1)), Limit: proto.Int32(20)}}
+			if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_market_directory/list_sellable_listings", in, out); e != nil {
+				return e
+			}
+			send(w, wire(out))
 		case "/api/retail/search":
 			keyword := r.URL.Query().Get("keyword")
 			in := &pb.SearchProductListingsReq{Pagination: &hi.Pagination{Page: proto.Int32(int32(pageOffset(r)/20 + 1)), Limit: proto.Int32(20)}}

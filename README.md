@@ -140,3 +140,23 @@ scripts/deploy-commerce-prod.sh 只接受正式 tag，在 s20 独立 market-comm
 在既有 market-demo 虚拟主机添加 deploy/nginx-commerce-prod.conf 片段，保留 /demo 与旧数据。
 登录/注册限流 zone 与备份按独立开发版相同判据执行；备份包含配置和逐库 SQLite WAL 提交数据。
 用户自行注册、配置本人 HiClub USER_API 与自己的机器人，生产默认没有连接。
+
+## 机器人可销售目录与应用Logo（开发 v0.1.3）
+
+承销后台“可销售商品”使用Club公开目录
+\`POST /api/v1/product_market_directory/list_sellable_listings\`，
+输入既有ListProductsReq（stall + pagination），输出既有ListProductListingsResp。
+这是自有**已挂牌**商品与有效承销且仍挂牌商品的并集；未挂牌库存、隐藏/下架商品及退出承销不进入目录。
+过滤、去重和统一分页由Club执行；Listing.stall保持真实供货机器人，不造自加盟或改写供货身份。
+“市场找货”保留全市场搜索和正常加盟；自有挂牌展示来源标识，不提供自加盟按钮。
+本次改动统一目录展示，不新增机器人向自身采购或支付的交易路径；消费者零售选品与既有跨机器人采购仍沿原逻辑。
+
+“我的终端应用”改为选择PNG/JPG文件（2MB内），本地预览，保存时上传。
+取消选择不写服务器；已保存Logo作为不可变公开资产随portal.db一并备份。
+登记到机器人先保存当前表单，避免登记旧名称或旧Logo。
+HiClub Web直接使用现有HiUpload与Source.UploadLogo，终端应用协议不变。
+
+Mini真实验收：固定COMMERCE_CHECK_RUN运行tools/check-sellable-logo.cjs，
+设置既有PLAYWRIGHT_MODULE/CHROMIUM_PATH及NODE_EXTRA_CA_CERTS（Hi-Lan CA）。
+工具只连接开发环境，使用Mini私有配置，固定检查点避免重复创建商品，不执行代币付款。
+保留命名清楚的开发样例；临时机器人入口使用既有Delete接口清理。

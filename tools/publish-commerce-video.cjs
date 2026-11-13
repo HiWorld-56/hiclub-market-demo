@@ -8,6 +8,7 @@ const run=JSON.parse(fs.readFileSync(path.join(dir,'proof-public.json'))).run;
 if(!/^\d{8}-\d{6}$/.test(run||''))throw Error('缺少原录制ID');
 const privateDir=path.join(os.homedir(),'.config/hi/market-commerce-dev/recordings-users',run);
 const checkpoint=path.join(privateDir,'outline-upload-private.json');
+const markdown=d=>d.textMarkdown||d.text;
 const sum=b=>crypto.createHash('sha256').update(b).digest('hex');
 (async()=>{
  const manifest=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'))),proof=JSON.parse(fs.readFileSync(path.join(dir,'player-proof.json')));
@@ -23,7 +24,7 @@ const sum=b=>crypto.createHash('sha256').update(b).digest('hex');
  async function csrf(){return p.evaluate(()=>{const c=document.cookie.split('; ').find(c=>/^(?:__Host-)?csrfToken=/.test(c));if(!c)throw Error('没有正常 CSRF 会话');return decodeURIComponent(c.slice(c.indexOf('=')+1))})}
  async function api(route,data){const token=await csrf();return p.evaluate(async({route,data,token})=>{const r=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','x-csrf-token':token},body:JSON.stringify(data)}),x=await r.json();if(!r.ok||!x.ok)throw Error(route+': '+r.status);return route==='documents.info'?(x.data.document||x.data):x.data},{route,data,token})}
  let doc=await api('documents.info',{id});
- if(doc.parentDocumentId!==parent||!doc.textMarkdown.includes('使用演示视频'))throw Error('目标文档不匹配');
+ if(doc.parentDocumentId!==parent||!markdown(doc).includes('使用演示视频'))throw Error('目标文档不匹配');
  let cp=fs.existsSync(checkpoint)?JSON.parse(fs.readFileSync(checkpoint)):{attachmentId:crypto.randomUUID(),sha256:manifest.sha256};
  if(cp.sha256!==manifest.sha256)throw Error('检查点属于另一成片');
  const save=()=>fs.writeFileSync(checkpoint,JSON.stringify(cp),{mode:0o600});save();
@@ -34,7 +35,7 @@ const sum=b=>crypto.createHash('sha256').update(b).digest('hex');
   if(!r.ok())throw Error('附件上传失败 '+r.status());cp.uploaded=true;save();
  }
  const url=new URL(u.attachment.url,base).href;
- doc=await api('documents.info',{id});let text=doc.textMarkdown;
+ doc=await api('documents.info',{id});let text=markdown(doc);
  const old='https://docs.mados.net/api/attachments.redirect?id=5929ad84-7111-47d8-a9b9-10477e00cd21';
  if(!text.includes(old)&&!text.includes(url))throw Error('旧视频入口已变化，请核对再发布');
  text=text.replaceAll(old,url);
@@ -46,7 +47,7 @@ const sum=b=>crypto.createHash('sha256').update(b).digest('hex');
  if(!updated)throw Error('视频说明段落未匹配');
  text=lines.join('\n');if(!text.includes(method))text=text.replace(textLine,textLine+'\n\n'+method);
  await api('documents.update',{id,text,publish:true});
- const check=await api('documents.info',{id});if(!check.textMarkdown.includes(url)||!check.textMarkdown.includes(textLine)||check.parentDocumentId!==parent)throw Error('文档回读不一致');
+ const check=await api('documents.info',{id});if(!markdown(check).includes(url)||!markdown(check).includes(textLine)||check.parentDocumentId!==parent)throw Error('文档回读不一致');
  const downloaded=await context.request.get(url);if(!downloaded.ok()||sum(await downloaded.body())!==manifest.sha256)throw Error('在线附件回读不一致');
  await p.reload();const heading=p.getByRole('heading',{name:/使用演示视频/});await heading.waitFor();await heading.scrollIntoViewIfNeeded();await p.waitForTimeout(1000);
  if(!await p.getByText(textLine,{exact:true}).isVisible())await p.getByText(textLine,{exact:true}).scrollIntoViewIfNeeded();

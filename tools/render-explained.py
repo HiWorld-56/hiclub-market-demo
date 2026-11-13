@@ -8,12 +8,14 @@ out.mkdir(parents=True,exist_ok=True)
 USER_FACING='--user-facing' in sys.argv
 state=json.loads((source/'state-public.json').read_text());scenes=json.loads((source/'scenes.json').read_text())
 W,H,TOP,MAIN=1920,1080,180,1440
+MOBILE_LAYOUT=state.get('mode')=='mobile-consumer'
+PHONE_X,PHONE_Y=505,20
 colors={'a':'#087F73','b':'#2563EB','c':'#7C3AED','d':'#C65316','all':'#203651'}
 bg='#F2F5FA';ink='#172A43';muted='#687B93'
 names={'a':'终端用户 a','b':'承销机器人 b','c':'供应机器人 c','d':'供应链 d'}
 if USER_FACING:
  names={'a':'终端用户','d':'供应链人员','all':'两类使用者'}
- sub={'a':'浏览器店铺 · 注册、购买、领取','d':'供应后台 · 上传、补货、交付'}
+ sub={'a':('手机终端 · 扫码、购买、领取' if MOBILE_LAYOUT else '浏览器店铺 · 注册、购买、领取'),'d':'供应后台 · 上传、补货、交付'}
 else:
  sub={'a':'消费者 · 零售店','b':state['roles']['b'].get('name','b')+' · 机器人 .66','c':state['roles']['c'].get('name','c')+' · 机器人 .175','d':'演示供应链 B · 供货后台'}
 font=lambda n:ImageFont.truetype(str(fontfile),n)
@@ -67,6 +69,15 @@ def base(scene,paused=False):
    width=d.textlength(label,font=font(18));d.text(((left+right-width)/2,117),label,font=font(18),fill='white')
  d.rectangle((MAIN,TOP,W,H),fill=bg)
  d.rectangle((0,TOP,MAIN-1,H-1),outline=col,width=4)
+ if scene.get('mobileView'):
+  d.rounded_rectangle((PHONE_X-12,TOP+PHONE_Y-12,PHONE_X+442,TOP+PHONE_Y+872),radius=30,outline='#142239',width=12)
+  d.rounded_rectangle((PHONE_X+170,TOP+6,PHONE_X+260,TOP+12),radius=3,fill='#142239')
+  text(d,(70,390),'终端用户',36,fill=col)
+  text(d,(70,454),'手机浏览器',32)
+  text(d,(70,516),'竖屏 430 × 860',25,fill=muted)
+  text(d,(70,570),'真实响应式页面',25,fill=muted)
+  text(d,(70,624),'设备视图录制',23,fill=muted)
+
  x=1474;y=210
  text(d,(x,y),'当前屏幕对应',21,fill=muted);y+=40
  text(d,(x,y),names.get(role,'四个角色'),35,fill=col);y+=58
@@ -94,10 +105,12 @@ def base(scene,paused=False):
   text(d,(x,1009),'演示指引 / 非产品界面',18,fill=muted)
  return im
 def frozen(scene):
- shot=Image.open(source/scene['freeze']).convert('RGBA');assert shot.size==(1440,900),shot.size
- im=Image.new('RGBA',(W,H),'white');im.alpha_composite(shot,(0,TOP));im.alpha_composite(base(scene,True))
+ shot=Image.open(source/scene['freeze']).convert('RGBA')
+ expected=(430,860) if scene.get('mobileView') else (1440,900);assert shot.size==expected,shot.size
+ im=Image.new('RGBA',(W,H),'#F2F5FA');im.alpha_composite(shot,(PHONE_X,TOP+PHONE_Y) if scene.get('mobileView') else (0,TOP));im.alpha_composite(base(scene,True))
  d=ImageDraw.Draw(im);col=colors[scene['role']]
- anchors=[a for a in scene.get('anchors',[]) if 0<=a['x']<1440 and 0<=a['y']<900]
+ anchors=[dict(a,x=a['x']+(PHONE_X if scene.get('mobileView') else 0),y=a['y']+(PHONE_Y if scene.get('mobileView') else 0)) for a in scene.get('anchors',[]) if a['width']>0 and a['height']>0]
+ anchors=[a for a in anchors if 0<=a['x']<1440 and 0<=a['y']<900]
  for i,a in enumerate(anchors[:2]):
   x=max(6,a['x']-7);y=max(TOP+6,a['y']+TOP-6);x2=min(1434,x+a['width']+14);y2=min(1074,y+a['height']+12)
   ac=colors[a['label'][0]] if a['label'][0] in colors else col
@@ -112,7 +125,7 @@ def intro():
   s={'role':'all','link':0,'title':'两类使用者，各自如何操作','body':['供应人员：上传、挂牌、补货、交付。','终端用户：注册、购买、领取、查单。','讲解时画面暂停，读完再继续。']}
   im=Image.new('RGBA',(W,H),'white');im.alpha_composite(base(s,True));d=ImageDraw.Draw(im)
   text(d,(55,235),'从供货到领取，完整走一遍',46)
-  rows=[('1','供应链人员使用供应后台','注册登录 → 上传商品 → 挂牌 → 补货 → 交付','#C65316'),('2','终端用户使用浏览器店铺','机器人展示店铺二维码 → 扫码进店 → 注册与购买','#087F73'),('3','演示范围与付款说明','开发示例 / 法币模拟成功 / 采购代币真实支付','#203651')]
+  rows=[('1','供应链人员使用供应后台','注册登录 → 上传商品 → 挂牌 → 补货 → 交付','#C65316'),('2','终端用户使用手机店铺' if MOBILE_LAYOUT else '终端用户使用浏览器店铺','机器人二维码 → 手机竖屏店铺 → 注册与购买' if MOBILE_LAYOUT else '机器人展示店铺二维码 → 扫码进店 → 注册与购买','#087F73'),('3','演示范围与付款说明','开发示例 / 法币模拟成功 / 采购代币真实支付','#203651')]
   for i,(n,title,desc,c) in enumerate(rows):
    y=335+i*205
    d.rounded_rectangle((55,y,1385,y+170),radius=20,fill='#F2F5FA',outline=c,width=3)
@@ -146,9 +159,9 @@ if USER_FACING:
 clock=18.0
 for scene in scenes:
  idx=f"{scene['index']:02d}";overlay=out/(idx+'-overlay.png');base(scene).save(overlay)
- native=probe(source/scene['raw'])['streams'][0];assert (native['width'],native['height'])==(1440,900),native
+ native=probe(source/scene['raw'])['streams'][0];assert (native['width'],native['height'])==((430,860) if scene.get('mobileView') else (1440,900)),native
  rawout=out/(idx+'-play.mp4')
- filt='[0:v]setpts=PTS-STARTPTS,pad=1920:1080:0:180:color=white[page];[page][1:v]overlay=0:0:shortest=1,setsar=1[v]'
+ filt='[0:v]setpts=PTS-STARTPTS,'+('pad=1440:900:505:20:color=0xF2F5FA,' if scene.get('mobileView') else '')+'pad=1920:1080:0:180:color=white[page];[page][1:v]overlay=0:0:shortest=1,setsar=1[v]'
  if '--reuse-play' not in sys.argv or not rawout.exists():
   run(['ffmpeg','-nostdin','-y','-threads','2',*(['-ss',str(scene['rawOffset'])] if 'rawOffset' in scene else []),'-i',str(source/scene['raw']),'-loop','1','-i',str(overlay),'-filter_complex_threads','1','-filter_complex',filt,'-map','[v]','-an',*(['-t',str(scene['rawDuration'])] if 'rawDuration' in scene else []),*enc,str(rawout)],idx+'-play.log')
  duration=float(probe(rawout)['format']['duration'])

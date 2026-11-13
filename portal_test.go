@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	pb "github.com/HiWorld-56/hi-proto/go/hi/club"
 	"google.golang.org/protobuf/proto"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -234,5 +236,94 @@ func TestPortalStorefrontNeedsPublishedShopAndCustomerLogin(t *testing.T) {
 	w = portalCall(p, "/commerce/store/"+m.Slug+"/api/catalog", "GET", nil, c)
 	if !strings.Contains(w.Body.String(), "请先登录") {
 		t.Fatal("manager cookie grants customer login")
+	}
+}
+
+func TestPortalCustomerCookieCannotCrossStoreEvenWithForgedCookieName(t *testing.T) {
+	p := portalForTest(t)
+	for _, login := range []string{"store.first", "store.second"} {
+		portalRegister(t, p, "/commerce", login)
+	}
+	var merchantIDs, slugs []string
+	rows, e := p.db.Query("SELECT id,slug FROM merchants ORDER BY id")
+	if e != nil {
+		t.Fatal(e)
+	}
+	for rows.Next() {
+		var id, slug string
+		if e = rows.Scan(&id, &slug); e != nil {
+			t.Fatal(e)
+		}
+		merchantIDs = append(merchantIDs, id)
+		slugs = append(slugs, slug)
+	}
+	rows.Close()
+	if _, e = p.db.Exec("UPDATE merchants SET enabled=1"); e != nil {
+		t.Fatal(e)
+	}
+	first := portalRegister(t, p, "/commerce/store/"+slugs[0], "same.customer")
+	other := portalRegister(t, p, "/commerce/store/"+slugs[1], "same.customer")
+	if first.Value == other.Value {
+		t.Fatal("shared session")
+	}
+	forged := *first
+	forged.Name = portalCookie(merchantIDs[1])
+	w := portalCall(p, "/commerce/store/"+slugs[1]+"/api/me", "GET", nil, &forged)
+	if !strings.Contains(w.Body.String(), "请先登录") {
+		t.Fatal("cross-store customer cookie accepted", w.Body.String())
+	}
+}
+func TestPortalPublicCatalogPaginatesBeyondOnePage(t *testing.T) {
+	p := portalForTest(t)
+	manager := portalRegister(t, p, "/commerce", "store.paginated")
+	r := httptest.NewRequest("GET", "/", nil)
+	r.AddCookie(manager)
+	u, _ := p.principal(r, "manager")
+	m, _ := p.merchant("owner", u.ID)
+	if _, e := p.db.Exec("UPDATE merchants SET enabled=1 WHERE id=?", m.ID); e != nil {
+		t.Fatal(e)
+	}
+	a, done, e := p.runtime(m)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer done()
+	a.cfg.Retail = Operator{Stall: "b", APIKey: "controlled"}
+	a.market = fakeMarket{func(key, path string, in, out proto.Message) error {
+		listing := fixtureListing()
+		listing.Product.Id = in.(*pb.GetProductListingReq).ProductId
+		proto.Merge(out, listing)
+		return nil
+	}}
+	for i := 0; i < 43; i++ {
+		id := fmt.Sprintf("product-%03d", i)
+		if e = a.store.put("catalog", id, "retail", CatalogItem{ProductID: id, UnitCents: 100, Enabled: true}); e != nil {
+			t.Fatal(e)
+		}
+	}
+	root := "/commerce/store/" + m.Slug
+	customer := portalRegister(t, p, root, "customer.paged")
+	seen := map[string]bool{}
+	for page, n := range []int{20, 20, 3} {
+		w := portalCall(p, root+"/api/catalog?page="+strconv.Itoa(page+1), "GET", nil, customer)
+		var list []struct {
+			Listing struct {
+				Product struct {
+					ID string `json:"id"`
+				} `json:"product"`
+			} `json:"listing"`
+		}
+		if e = json.Unmarshal(w.Body.Bytes(), &list); e != nil || len(list) != n {
+			t.Fatal(page, w.Body.String(), e)
+		}
+		for _, v := range list {
+			if seen[v.Listing.Product.ID] {
+				t.Fatal("repeated page item")
+			}
+			seen[v.Listing.Product.ID] = true
+		}
+	}
+	if len(seen) != 43 {
+		t.Fatal("catalog truncated")
 	}
 }

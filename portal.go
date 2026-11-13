@@ -97,6 +97,7 @@ func (p *Portal) open() error {
 		"CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY,scope TEXT NOT NULL,login TEXT NOT NULL,name TEXT NOT NULL,salt BLOB NOT NULL,hash BLOB NOT NULL,created_at INTEGER NOT NULL,UNIQUE(scope,login))",
 		"CREATE TABLE IF NOT EXISTS merchants(id TEXT PRIMARY KEY,owner TEXT NOT NULL UNIQUE REFERENCES accounts(id),name TEXT NOT NULL,logo TEXT NOT NULL,slug TEXT NOT NULL UNIQUE,enabled INTEGER NOT NULL DEFAULT 0)",
 		"CREATE TABLE IF NOT EXISTS portal_sessions(id TEXT PRIMARY KEY,account TEXT NOT NULL REFERENCES accounts(id),scope TEXT NOT NULL,expires INTEGER NOT NULL)",
+		"CREATE INDEX IF NOT EXISTS portal_session_expiry ON portal_sessions(expires)",
 		"CREATE TABLE IF NOT EXISTS auth_attempts(bucket TEXT PRIMARY KEY,window INTEGER NOT NULL,attempts INTEGER NOT NULL)",
 		"CREATE TABLE IF NOT EXISTS deliveries(token TEXT PRIMARY KEY,merchant TEXT NOT NULL,order_id TEXT NOT NULL UNIQUE,buyer TEXT NOT NULL,content BLOB NOT NULL)",
 	}
@@ -330,6 +331,9 @@ func (p *Portal) account(w http.ResponseWriter, r *http.Request, scope, path, ac
 		if e != nil || !hmac.Equal(got, expected) {
 			return errors.New("账号或密码错误")
 		}
+	}
+	if _, e := p.db.Exec("DELETE FROM portal_sessions WHERE expires<?", time.Now().Unix()); e != nil {
+		return e
 	}
 	token := newID() + newID()
 	expiry := time.Now().Add(7 * 24 * time.Hour)

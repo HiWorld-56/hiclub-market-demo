@@ -52,7 +52,7 @@ if(cfg.marketUrl!=='https://hiclub-http-api.hi.lan')throw Error('Controlled dev 
   await post(retail,'/retail/catalog',()=>retail.getByRole('button',{name:'保存',exact:true}).click());state.cataloged=true;save()
  }
  await retail.getByRole('button',{name:'零售在售',exact:true}).click();await snap(retail,'retailer-catalog');
- await login(consumer,'consumer',state.entryUrl);if(!await consumer.evaluate(()=>{const k=sessionKey('controlled-checkpoint');stateSet('controlled-checkpoint','request');const ok=k.includes(portal.merchant.id)&&k.includes(portal.subject)&&sessionStorage.getItem(k)==='request';stateRemove('controlled-checkpoint');return ok}))throw Error('Account request checkpoints not scoped');await consumer.getByRole('button',{name:'查看商品',exact:true}).first().waitFor();await snap(consumer,'consumer-store');
+ await login(consumer,'consumer',state.entryUrl);if(!await consumer.evaluate(()=>{const k=sessionKey('controlled-checkpoint');stateSet('controlled-checkpoint','request');const ok=typeof portal.subject==='string'&&portal.subject.length>0&&k.includes(portal.merchant.id)&&k.includes(portal.subject)&&sessionStorage.getItem(k)==='request';stateRemove('controlled-checkpoint');return ok}))throw Error('Account request checkpoints not scoped');await consumer.getByRole('button',{name:'查看商品',exact:true}).first().waitFor();await snap(consumer,'consumer-store');
  if(!state.retailOrderId){
   await consumer.getByRole('button',{name:'查看商品',exact:true}).first().click();await consumer.getByRole('button',{name:'立即购买',exact:true}).click();
   await consumer.locator('[name=email]').fill('acceptance@example.com');

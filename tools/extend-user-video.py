@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Insert actual robot/phone entry recordings into the same completed user tutorial."""
-import json,subprocess,sys
+import json,subprocess,sys,shutil
 from pathlib import Path
 root=Path(sys.argv[1]).resolve();source=root/"source";robot=root/"robot"
 def run(*a):subprocess.run(a,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
@@ -17,18 +17,20 @@ for prefix in ["robot_list","robot_qr"]:
  text+=f"file '{frames[-1][1]}'\n";concat.write_text(text)
  run("ffmpeg","-nostdin","-y","-f","concat","-safe","0","-i",str(concat),"-vf",robot_filter,"-r","25","-an","-c:v","libx264","-preset","fast","-crf","18","-pix_fmt","yuv420p",str(source/(prefix+".mp4")))
  run("ffmpeg","-nostdin","-y","-i",str(robot/(prefix+"_freeze.png")),"-vf",robot_filter,"-frames:v","1",str(source/(prefix+"-freeze.png")))
-phone_filter="scale=396:880,pad=1440:900:522:10,setsar=1"
-run("ffmpeg","-nostdin","-y","-i",str(root/"phone/phone-entry-clip.mp4"),"-vf",phone_filter,"-r","25","-an","-c:v","libx264","-preset","fast","-crf","18","-pix_fmt","yuv420p",str(source/"phone_entry.mp4"))
-run("ffmpeg","-nostdin","-y","-i",str(root/"phone/phone-entry-freeze.png"),"-vf",phone_filter,"-frames:v","1",str(source/"phone-entry-freeze.png"))
+entry=root/"browser-entry";proof=json.loads((entry/"proof-public.json").read_text())
+assert proof["passed"] and not proof["TLSException"] and not proof["ignoreHTTPSErrors"]
+assert proof["decodedURL"]==proof["expectedURL"]
+shutil.copyfile(entry/proof["raw"],source/"browser_entry.webm")
+shutil.copyfile(entry/proof["freeze"],source/"browser-entry-freeze.png")
 old=json.loads((source/"scenes.json").read_text())
 assert len(old)==9,"Use original completed sources once, never insert twice"
 extra=[
  {"role":"a","link":0,"surface":"承销机器人屏幕","title":"终端用户：在机器人上打开“终端应用”","body":["在承销机器人首页点击“终端应用”。","列表是这台机器人配置的外部应用入口。","选择承销商自己的“邻里优选 · 演示店”。"],"pauseSeconds":18,"raw":"robot_list.mp4","freeze":"robot_list-freeze.png","anchors":[{"x":459,"y":268,"width":520,"height":51,"label":"选择本次演示的承销商店铺"}]},
  {"role":"a","link":0,"surface":"承销机器人屏幕","title":"终端用户：选中店铺，显示专属入口二维码","body":["机器人用原有二维码界面展示该店铺入口。","二维码对应的是承销商自己的浏览器应用。","机器人只展示入口，消费者账号与订单由店铺管理。"],"pauseSeconds":18,"raw":"robot_qr.mp4","freeze":"robot_qr-freeze.png","anchors":[{"x":560,"y":320,"width":315,"height":315,"label":"此二维码指向同一家邻里优选店铺"}]},
- {"role":"a","link":0,"surface":"实体手机 · 系统识码","title":"终端用户：手机识码，打开承销商店铺","body":["本次远程实拍：用手机系统相册识别机器人屏幕二维码截图。","识别后打开网页，进入同一家的“邻里优选”店铺。","现场可用手机相机扫码；接下来放大展示注册、购买与领取。"],"pauseSeconds":20,"raw":"phone_entry.mp4","freeze":"phone-entry-freeze.png","anchors":[{"x":522,"y":10,"width":396,"height":880,"label":"实体手机已打开该店铺专属入口"}]}
+ {"role":"a","link":0,"surface":"系统识码 · 浏览器店铺","title":"终端用户：识别实机二维码，进入承销商店铺","body":["本次远程演示采用 Mac 系统识码，按真实二维码网址打开店铺。","这是承销商自己的终端应用，不需要先进入 HiClub。","接下来展示同一家店铺的注册、购买与领取流程。"],"pauseSeconds":20,"raw":"browser_entry.webm","freeze":"browser-entry-freeze.png","anchors":[]}
 ]
 scenes=old[:3]+extra+old[3:]
 for i,s in enumerate(scenes,1):s["index"]=i
 (source/"scenes.json").write_text(json.dumps(scenes,ensure_ascii=False,indent=2))
-state=json.loads((source/"state-public.json").read_text());state["entryFlow"]="actual robot UI -> system album QR recognition -> same retailer browser store";(source/"state-public.json").write_text(json.dumps(state,ensure_ascii=False,indent=2))
+state=json.loads((source/"state-public.json").read_text());state["entryFlow"]="actual robot UI -> macOS Vision QR recognition -> same retailer browser store";(source/"state-public.json").write_text(json.dumps(state,ensure_ascii=False,indent=2))
 print(json.dumps({"scenes":len(scenes),"newEntryScenes":3,"newPurchases":0}))

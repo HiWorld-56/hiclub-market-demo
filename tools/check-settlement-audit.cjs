@@ -69,7 +69,7 @@ let browser;
  const stockAfter=await rpc(mc,'product_inventory/get',{id:old.products.digital});assert.equal(stockAfter.stock.available,state.stockBefore.available);assert.equal(stockAfter.stock.allocated||'0',state.stockBefore.allocated||'0');
  await consumer.getByRole('button',{name:'我的订单',exact:true}).click();await consumer.screenshot({path:path.join(dir,'consumer-refunded-mobile.png'),fullPage:true});
  await manager.goto(root+'/?workspace=supply');await manager.getByRole('button',{name:'模拟法币账',exact:true}).click();
- await manager.getByRole('columnheader',{name:'销售摊位',exact:true}).waitFor();await manager.screenshot({path:path.join(dir,'supplier-audit.png'),fullPage:true});
+ await manager.getByRole('columnheader',{name:'销售摊位',exact:true}).waitFor().catch(async e=>{await manager.screenshot({path:path.join(dir,'ledger-failure.png'),fullPage:true});console.log('ledger DOM', (await manager.locator('body').innerText()).slice(0,1800));console.log('page errors',JSON.stringify(errors));throw e});await manager.screenshot({path:path.join(dir,'supplier-audit.png'),fullPage:true});
  assert.equal(await manager.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
  const claims=JSON.parse(Buffer.from(owner.token.token.split('.')[1],'base64url'));
  const wc=await browser.newContext({viewport:{width:1440,height:1000}}),page=await wc.newPage();page.on('pageerror',e=>errors.push(e.message));

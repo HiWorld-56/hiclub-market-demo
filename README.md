@@ -130,3 +130,13 @@ URL与宿主环境严格匹配；开发路径/commerce，生产部署需另获�
 原教学服务继续用原配置。新入口复用其业务函数和标准协议，不调用匿名/shop/session，不复制订单/结算状态机。
 
 店铺取消发布后停止新注册与新销售；已有消费者仍可登录查询原订单、领取交付物或申请符合市场状态的退款，不将隐藏入口当删除历史。
+
+## 独立供销生产发布
+
+正式入口 https://market-demo.mados.net/commerce/ ，供应后台带 ?workspace=supply。
+scripts/deploy-commerce-prod.sh 只接受正式 tag，在 s20 独立 market-commerce 容器运行19581。
+配置/主密钥位于 ~/deploy/market-commerce/secrets/config.json；数据为同目录 data/。
+部署前从 Mini 生成独立随机主密钥，publicUrl/marketUrl 指向生产，不迁入开发账号或商品。
+在既有 market-demo 虚拟主机添加 deploy/nginx-commerce-prod.conf 片段，保留 /demo 与旧数据。
+登录/注册限流 zone 与备份按独立开发版相同判据执行；备份包含配置和逐库 SQLite WAL 提交数据。
+用户自行注册、配置本人 HiClub USER_API 与自己的机器人，生产默认没有连接。

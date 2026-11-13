@@ -33,7 +33,7 @@ func appForTest(t *testing.T) *App {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { s.db.Close() })
-	return &App{store: s, cfg: Config{PublicURL: "https://product-supplier.hi.lan/demo", Retail: Operator{Stall: "b", APIKey: "retail-key"}, Suppliers: map[string]Operator{"a": {Stall: "c", APIKey: "supplier-key", CallbackToken: "callback-a"}, "b": {Stall: "c", APIKey: "supplier-b-key", CallbackToken: "callback-b"}}}}
+	return &App{store: s, connections: map[string]MarketConnection{"retail": {Role: "retail", APIKey: "retail-key", Stall: &hi.Entity{Did: "b", Name: proto.String("销售B"), Type: proto.String("robot")}}}, cfg: Config{PublicURL: "https://product-supplier.hi.lan/demo", Retail: Operator{Stall: "b", APIKey: "retail-key"}, Suppliers: map[string]Operator{"a": {Stall: "c", APIKey: "supplier-key", CallbackToken: "callback-a"}, "b": {Stall: "c", APIKey: "supplier-b-key", CallbackToken: "callback-b"}}}}
 }
 func fixtureListing() *pb.ProductListing {
 	return &pb.ProductListing{
@@ -44,7 +44,7 @@ func fixtureListing() *pb.ProductListing {
 }
 func fixtureOrder() *pb.ProductPurchaseOrder {
 	l := fixtureListing()
-	return &pb.ProductPurchaseOrder{Id: proto.String("purchase"), Buyer: &hi.Entity{Did: "b"}, Supplier: &hi.Entity{Did: "c"}, Line: &pb.ProductPurchaseLine{Product: l.Product, Quantity: proto.Int64(1), Total: l.Product.Info.Pricing.Digital, Fulfillment: l.Fulfillment},
+	return &pb.ProductPurchaseOrder{Id: proto.String("purchase"), Buyer: &hi.Entity{Did: "b"}, Reseller: &hi.Entity{Did: "b"}, AttributionStatus: pb.ProductAttributionStatus_PRODUCT_ATTRIBUTION_STATUS_RECORDED.Enum(), Channel: pb.ProductPurchaseChannel_PRODUCT_PURCHASE_CHANNEL_DISTRIBUTION.Enum(), Supplier: &hi.Entity{Did: "c"}, Line: &pb.ProductPurchaseLine{Product: l.Product, Quantity: proto.Int64(1), Total: l.Product.Info.Pricing.Digital, Fulfillment: l.Fulfillment},
 		Target: &pb.ProductDeliveryTarget{Recipient: &pb.ProductDeliveryTarget_Digital{Digital: &pb.DigitalRecipient{Email: proto.String("demo@example.com")}}},
 		Status: pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_FULFILLMENT.Enum(), Payment: &pb.SettlementPayment{Status: pb.SettlementPaymentStatus_SETTLEMENT_PAYMENT_STATUS_PAID.Enum(), TxHash: proto.String("real-hash")},
 	}
@@ -97,9 +97,8 @@ func TestCheckoutRetryAfterTimeoutAndRestart(t *testing.T) {
 	if e != nil || len(rows) != 1 {
 		t.Fatal(len(rows), e)
 	}
-	var f FiatEntry
-	_ = json.Unmarshal(rows[0], &f)
-	if f.AmountCents != 398 || !f.Simulated {
+	f, e := a.decodeFiat("retail", rows[0])
+	if e != nil || f.Total.GetAmount() != "3.98" || !f.GetSimulated() {
 		t.Fatal(f)
 	}
 	in.Quantity = 3
@@ -228,6 +227,9 @@ func TestRetailRefundRequiresActualMarketRefund(t *testing.T) {
 	if e := a.store.put("retail_orders", "consumer-1:"+local.RequestUUID, "consumer-1", local); e != nil {
 		t.Fatal(e)
 	}
+	if e := a.retailFiat(&local, "retail-receipt"); e != nil {
+		t.Fatal(e)
+	}
 	a.market = fakeMarket{func(key, path string, in, out proto.Message) error { proto.Merge(out, o); return nil }}
 	if e := a.finishRetailRefund(context.Background(), local.ID); e == nil {
 		t.Fatal("refunded before chain result")
@@ -240,8 +242,8 @@ func TestRetailRefundRequiresActualMarketRefund(t *testing.T) {
 		t.Fatal(e)
 	}
 	entries, _ := a.store.list("fiat_entries", "retail", 20, 0)
-	if len(entries) != 1 {
-		t.Fatal("duplicate fiat refund")
+	if len(entries) != 2 {
+		t.Fatal("expected original receipt plus one idempotent refund")
 	}
 }
 func TestConsumerAndSupplierPermissions(t *testing.T) {
@@ -404,6 +406,10 @@ func TestRejectedSubmissionCanRefundButUnknownCannot(t *testing.T) {
 		a := appForTest(t)
 		o := RetailOrder{ID: newID(), Consumer: "one", RequestUUID: newID(), UnitCents: 199, Quantity: 1, RefundRequested: true, SubmissionRejected: definite}
 		if e := a.store.put("retail_orders", "one:"+o.RequestUUID, "one", o); e != nil {
+			t.Fatal(e)
+		}
+		o.Settlement = encode(&pb.ProductFiatSettlement{Reseller: &hi.Entity{Did: "b"}, Supplier: &hi.Entity{Did: "c"}, Payer: a.consumerParty(o.Consumer), Payee: entityParty(&hi.Entity{Did: "b"})})
+		if e := a.retailFiat(&o, "retail-receipt"); e != nil {
 			t.Fatal(e)
 		}
 		e := a.finishRetailRefund(context.Background(), o.ID)

@@ -11,6 +11,7 @@ import (
 
 func TestOwnCheckoutRetriesOriginalFulfillmentWithoutPurchaseOrSelfPayment(t *testing.T) {
 	a := appForTest(t)
+	a.connections = nil
 	a.cfg.Retail = a.cfg.Suppliers["a"]
 	listing := fixtureListing()
 	listing.Product.Info.Pricing.CnyAmount = proto.String("1.99")

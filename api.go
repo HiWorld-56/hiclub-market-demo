@@ -385,7 +385,7 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			}
 			send(w, map[string]any{"ok": true})
 		case "/api/retail/fiat":
-			raw, e := a.store.list("fiat_entries", "retail", 20, pageOffset(r))
+			raw, e := a.fiatPage("retail", pageOffset(r))
 			if e != nil {
 				return e
 			}
@@ -525,6 +525,11 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 						out = append(out, map[string]any{"id": j.ID, "problem": e.Error()})
 						continue
 					}
+					if j.Stopped && p.GetStatus() == pb.ProductDeliveryStatus_PRODUCT_DELIVERY_STATUS_CANCELLED {
+						if e = a.reverseSupplierFiat(provider, &j); e != nil {
+							return e
+						}
+					}
 					f := &pb.ProductFulfillment{}
 					if e = decode(j.Result, f); e != nil {
 						return e
@@ -563,7 +568,7 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			}
 			send(w, map[string]any{"ok": true})
 		case "fiat":
-			raw, e := a.store.list("fiat_entries", "supplier:"+provider, 20, pageOffset(r))
+			raw, e := a.fiatPage("supplier:"+provider, pageOffset(r))
 			if e != nil {
 				return e
 			}

@@ -185,7 +185,12 @@ func (a *App) callback(ctx context.Context, provider string, in *pb.SupplierRequ
 		if job.Provider != provider {
 			return nil, errors.New("订单供应链不匹配")
 		}
-		if e := a.store.fiat("supplier:"+provider, id, "supply-settlement", job.SupplyCents); e != nil {
+		if in.GetGetFulfillment() != nil {
+			if _, e := a.syncSupplierRefund(ctx, provider, &job); e != nil {
+				return nil, e
+			}
+		}
+		if e := a.supplierFiat(provider, &job); e != nil {
 			return nil, e
 		}
 		result := &pb.ProductFulfillment{}
@@ -222,7 +227,7 @@ func (a *App) callback(ctx context.Context, provider string, in *pb.SupplierRequ
 	if e = a.store.put("supplier_jobs", id, provider, job); e != nil {
 		return nil, e
 	}
-	if e = a.store.fiat("supplier:"+provider, id, "supply-settlement", job.SupplyCents); e != nil {
+	if e = a.supplierFiat(provider, &job); e != nil {
 		return nil, e
 	}
 	out.Result = &pb.SupplierResponse_Fulfillment{Fulfillment: &pb.ProductFulfillmentReport{OrderId: proto.String(id), Fulfillment: r}}
@@ -392,7 +397,7 @@ func (a *App) syncSupplierRefund(ctx context.Context, provider string, j *Suppli
 		return nil, e
 	}
 	if j.Stopped && p.GetStatus() == pb.ProductPurchaseStatus_PRODUCT_PURCHASE_STATUS_REFUNDED {
-		if e = a.store.fiat("supplier:"+provider, j.ID, "supply-reversal", j.SupplyCents); e != nil {
+		if e = a.reverseSupplierFiat(provider, j); e != nil {
 			return nil, e
 		}
 	}

@@ -166,6 +166,7 @@ func TestConnectionEndpointsRequireOwnRoleAndFilterPrivateAgentInfo(t *testing.T
 }
 func TestUnconfiguredDemoBlocksTradingAndAuthenticatedCallback(t *testing.T) {
 	a := appForTest(t)
+	a.connections = nil
 	a.cfg.Retail.APIKey = ""
 	a.cfg.Retail.Stall = ""
 	v := a.cfg.Suppliers["a"]

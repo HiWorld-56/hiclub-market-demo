@@ -50,8 +50,19 @@ func (a *App) callbackDelivery(ctx context.Context, provider string, in *pb.Supp
 			return nil, e
 		}
 	}
-	if e = a.store.fiat("supplier:"+provider, id, "supply-settlement", j.SupplyCents); e != nil {
+	if e = a.supplierFiat(provider, &j); e != nil {
 		return nil, e
+	}
+	if in.GetGetDelivery() != nil {
+		current, e := a.getDelivery(ctx, a.operator("supplier:"+provider).APIKey, id)
+		if e != nil {
+			return nil, e
+		}
+		if j.Stopped && current.GetStatus() == pb.ProductDeliveryStatus_PRODUCT_DELIVERY_STATUS_CANCELLED {
+			if e = a.reverseSupplierFiat(provider, &j); e != nil {
+				return nil, e
+			}
+		}
 	}
 	result := &pb.ProductFulfillment{}
 	if e = decode(j.Result, result); e != nil {

@@ -21,7 +21,7 @@ const sum=b=>crypto.createHash('sha256').update(b).digest('hex');
  const context=await b.newContext({storageState:path.join(os.homedir(),'.config/hi/product-market-demo-prod/outline-browser-state.json'),viewport:{width:1440,height:1000}});
  const p=await context.newPage();await p.goto(docURL);await p.locator('body').waitFor();await p.waitForTimeout(1500);
  async function csrf(){return p.evaluate(()=>{const c=document.cookie.split('; ').find(c=>/^(?:__Host-)?csrfToken=/.test(c));if(!c)throw Error('没有正常 CSRF 会话');return decodeURIComponent(c.slice(c.indexOf('=')+1))})}
- async function api(route,data){const token=await csrf();return p.evaluate(async({route,data,token})=>{const r=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','x-csrf-token':token},body:JSON.stringify(data)}),x=await r.json();if(!r.ok||!x.ok)throw Error(route+': '+r.status);return x.data},{route,data,token})}
+ async function api(route,data){const token=await csrf();return p.evaluate(async({route,data,token})=>{const r=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','x-csrf-token':token},body:JSON.stringify(data)}),x=await r.json();if(!r.ok||!x.ok)throw Error(route+': '+r.status);return route==='documents.info'?(x.data.document||x.data):x.data},{route,data,token})}
  let doc=await api('documents.info',{id});
  if(doc.parentDocumentId!==parent||!doc.textMarkdown.includes('使用演示视频'))throw Error('目标文档不匹配');
  let cp=fs.existsSync(checkpoint)?JSON.parse(fs.readFileSync(checkpoint)):{attachmentId:crypto.randomUUID(),sha256:manifest.sha256};

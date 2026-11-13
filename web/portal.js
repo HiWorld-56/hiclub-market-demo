@@ -19,8 +19,8 @@
   catch(e){const el=document.querySelector('#login-error');el.hidden=false;el.textContent=e.message}
  };
  P.boot=async()=>{
-  if(slug){const meta=await P.request('meta');P.merchant=meta.merchant;window.demoVersion=meta.version;window.demoEnvironment=meta.env==='prod'?'生产环境':'开发环境';await P.request('me')}
-  else{const me=await P.request('me');P.merchant=me.merchant;P.entryUrl=me.entryUrl;window.demoVersion=me.version;window.demoEnvironment=me.env==='prod'?'生产环境':'开发环境'}
+  if(slug){const meta=await P.request('meta');P.merchant=meta.merchant;window.demoVersion=meta.version;window.demoEnvironment=meta.env==='prod'?'生产环境':'开发环境';P.subject=(await P.request('me')).id}
+  else{const me=await P.request('me');P.merchant=me.merchant;P.subject=me.account.id;P.entryUrl=me.entryUrl;window.demoVersion=me.version;window.demoEnvironment=me.env==='prod'?'生产环境':'开发环境'}
   document.querySelector('#environment').textContent=window.demoEnvironment;
   if(P.merchant?.logo)document.querySelector('.brand .logo').innerHTML='<img class="brand-logo" src="'+esc(P.merchant.logo)+'" alt="">';
   if(slug){document.querySelector('.brand-label').textContent=P.merchant.name;document.title=P.merchant.name;document.querySelector('#portal-nav').innerHTML=action('password','修改密码')+action('logout','退出登录');document.querySelector('.brand').href=root+'/'}

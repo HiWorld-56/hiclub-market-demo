@@ -4,6 +4,10 @@ const portal=window.marketPortal||null;
 const base='/demo/api',path=location.pathname,assetRoot=portal?portal.assetRoot:'/demo/images/';
 const provider=portal?portal.provider:path.startsWith('/demo/supplier/')?path.split('/').filter(Boolean)[2]:null;
 const role=portal?portal.role:provider?'supplier:'+provider:path==='/demo/retail'?'retail':null;
+const sessionKey=k=>portal?'commerce:'+portal.merchant.id+':'+portal.subject+':'+k:k;
+const stateGet=k=>sessionStorage.getItem(sessionKey(k));
+const stateSet=(k,v)=>sessionStorage.setItem(sessionKey(k),v);
+const stateRemove=k=>sessionStorage.removeItem(sessionKey(k));
 let tab=role?'products':'catalog',page=1,coins=[],data=[],catalog=[],busy=false,stall='',connection=null,connectionRobots=[],connectionPage=1,connectionHasMore=false;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=c=>'¥'+(Number(c)/100).toFixed(2);
@@ -40,7 +44,7 @@ async function refresh(){
   }else{
    const me=await api('/retail/me');connection=me;stall=me.stall?.name||me.stall?.did||me.stallRef||'';
  if(!me.configured||tab==='settings'){tab='settings';renderConnection();return}
-   if(tab==='products')data=await api('/retail/search?page='+page+'&keyword='+encodeURIComponent(sessionStorage.getItem('demo-search')||''));
+   if(tab==='products')data=await api('/retail/search?page='+page+'&keyword='+encodeURIComponent(stateGet('demo-search')||''));
    else data=await api('/retail/'+(tab==='orders'?'orders':tab==='catalog'?'catalog':'fiat')+'?page='+page);
    renderRetail()
   }
@@ -95,7 +99,7 @@ function renderRetail(){
  let content='';
  if(tab==='products'){
   const rows=data.list||[];
-  content='<div class="search"><input id="search" placeholder="搜索市场商品" value="'+esc(sessionStorage.getItem('demo-search')||'')+'">'+action('search','搜索')+'</div><div class="panel"><div class="table-wrap"><table><thead><tr><th>市场货源</th><th>供货摊位</th><th>采购价</th><th>可售</th><th>操作</th></tr></thead><tbody>'+rows.map(l=>'<tr><td>'+productCell(l.product)+'</td><td>'+esc(l.stall?.name)+idline(l.stall?.did)+'</td><td>'+esc(l.product.info?.pricing?.digital?.amount||'—')+' '+esc(l.product.info?.pricing?.digital?.coin?.name)+'</td><td>'+esc(l.availableQuantity??'未配置')+'</td><td>'+action('join','加盟并选入零售店',l.product.id)+'</td></tr>').join('')+'</tbody></table></div></div>'+pager(rows.length)
+  content='<div class="search"><input id="search" placeholder="搜索市场商品" value="'+esc(stateGet('demo-search')||'')+'">'+action('search','搜索')+'</div><div class="panel"><div class="table-wrap"><table><thead><tr><th>市场货源</th><th>供货摊位</th><th>采购价</th><th>可售</th><th>操作</th></tr></thead><tbody>'+rows.map(l=>'<tr><td>'+productCell(l.product)+'</td><td>'+esc(l.stall?.name)+idline(l.stall?.did)+'</td><td>'+esc(l.product.info?.pricing?.digital?.amount||'—')+' '+esc(l.product.info?.pricing?.digital?.coin?.name)+'</td><td>'+esc(l.availableQuantity??'未配置')+'</td><td>'+action('join','加盟并选入零售店',l.product.id)+'</td></tr>').join('')+'</tbody></table></div></div>'+pager(rows.length)
  }else if(tab==='orders'){content=renderOrders(true)}
  else if(tab==='fiat'){content=fiatTable(data)}
  else{content='<div class="panel"><div class="table-wrap"><table><thead><tr><th>平台商品ID</th><th>本店零售价</th><th>状态</th><th>操作</th></tr></thead><tbody>'+data.map(c=>'<tr><td>'+idline(c.productId)+'</td><td>'+money(c.unitCents)+'</td><td>'+badge(c.enabled?'在售':'停售',c.enabled?'good':'')+'</td><td>'+action('price','调整零售价',c.productId)+'</td></tr>').join('')+'</tbody></table></div></div>'+pager(data.length)}
@@ -131,24 +135,24 @@ async function runAction(el){
  if(a==='logout'){await api('/logout',{role});login();return}
  if(a==='refresh'){await refresh();return}
  if(a==='prev'||a==='next'){if(a==='prev'&&page>1)page--;if(a==='next')page++;await refresh();return}
- if(a==='search'){sessionStorage.setItem('demo-search',document.querySelector('#search').value);page=1;await refresh();return}
+ if(a==='search'){stateSet('demo-search',document.querySelector('#search').value);page=1;await refresh();return}
  if(a==='detail'){await detail(Number(id));return}
  if(a==='buy'){await buy(Number(id));return}
  if(a==='upload'||a==='batch'){if(!coins.length)coins=(await api('/coins')).list||[];uploadForm(a==='batch');return}
  if(a==='checkout'){
   const f=dc.querySelector('form');if(!f.reportValidity())return;const v=formValues(),entry=catalog[Number(id)],l=entry.listing;
   const target=l.fulfillment.type==='PRODUCT_DELIVERY_TYPE_PHYSICAL'?{physical:{name:v.name,phone:v.phone,country:v.country,region:v.region,address:v.address,...(v.postalCode?{postalCode:v.postalCode}:{})}}:{digital:{email:v.email}};
-  const uuid=sessionStorage.getItem('demo-checkout')||crypto.randomUUID();sessionStorage.setItem('demo-checkout',uuid);
+  const uuid=stateGet('demo-checkout')||crypto.randomUUID();stateSet('demo-checkout',uuid);
   if(!portal)await api('/shop/session',{});await api('/shop/checkout',{requestUuid:uuid,productId:l.product.id,quantity:Number(v.quantity),target});
-  sessionStorage.removeItem('demo-checkout');dlg.close();tab='orders';page=1;await refresh();toast('零售款已模拟收取，等待机器人采购确认');return
+  stateRemove('demo-checkout');dlg.close();tab='orders';page=1;await refresh();toast('零售款已模拟收取，等待机器人采购确认');return
  }
  if(a==='save-upload'||a==='save-batch'){
   const f=dc.querySelector('form');if(!f.reportValidity())return;const v=formValues();let products;
   if(a==='save-batch'){products=JSON.parse(v.batch).products}else{
    const c=coins.find(c=>c.name===v.coin);products=[{upload:{info:{name:v.name,customId:v.customId,images:[{url:v.image}],pricing:{cnyAmount:v.cny,digital:{coin:c,amount:v.amount}}},quantity:v.quantity,fulfillment:{type:'PRODUCT_DELIVERY_TYPE_'+v.kind}},detail:{version:'1',sections:[{title:'商品说明',text:v.description}]},supplyCents:cents(v.supply)}]
   }
-  const op='demo-upload-'+provider,uuid=sessionStorage.getItem(op)||crypto.randomUUID();sessionStorage.setItem(op,uuid);
-  await api('/supplier/'+provider+'/upload',{requestUuid:uuid,products});sessionStorage.removeItem(op);dlg.close();await refresh();toast('商品已入库，平台ID已保存');return
+  const op='demo-upload-'+provider,uuid=stateGet(op)||crypto.randomUUID();stateSet(op,uuid);
+  await api('/supplier/'+provider+'/upload',{requestUuid:uuid,products});stateRemove(op);dlg.close();await refresh();toast('商品已入库，平台ID已保存');return
  }
  if(a==='join'||a==='price'){
   if(a==='join')await api('/retail/join',{id});
@@ -159,8 +163,8 @@ async function runAction(el){
  if(a==='publish'){await api('/supplier/'+provider+'/product-action',{id,action:'publish'});toast('已挂牌到市场');await refresh();return}
  if(a==='restock'){modal('补充供货额度','<form>'+field('增加多少件','delta','10','type="number" min="1" required')+'</form>',action('save-restock','确认补货',id,'primary'));return}
  if(a==='save-restock'){
-  const v=formValues(),k='demo-restock-'+id,uuid=sessionStorage.getItem(k)||crypto.randomUUID();sessionStorage.setItem(k,uuid);
-  await api('/supplier/'+provider+'/product-action',{id,action:'restock',requestUuid:uuid,delta:Number(v.delta)});sessionStorage.removeItem(k);dlg.close();toast('已增加供货额度');await refresh();return
+  const v=formValues(),k='demo-restock-'+id,uuid=stateGet(k)||crypto.randomUUID();stateSet(k,uuid);
+  await api('/supplier/'+provider+'/product-action',{id,action:'restock',requestUuid:uuid,delta:Number(v.delta)});stateRemove(k);dlg.close();toast('已增加供货额度');await refresh();return
  }
  if(a==='edit-detail'){
   const p=data.find(v=>v.item?.product?.id===id);modal('商品详情','<form>'+field('详情版本','version',p.detail.version||'1')+'<div class="field"><label>详情正文</label><textarea name="text" rows="8">'+esc(p.detail.sections.filter(x=>x.text).map(x=>x.text).join('\n'))+'</textarea></div></form>',action('save-detail','保存详情',id,'primary'));return

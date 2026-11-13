@@ -77,7 +77,7 @@ func (a *App) finishDeliveryRefund(ctx context.Context, key string, o *RetailOrd
 			}
 		}
 	}
-	if e := a.store.fiat("retail", o.ID, "retail-refund", o.UnitCents*o.Quantity); e != nil {
+	if e := a.retailFiat(o, "retail-refund"); e != nil {
 		return e
 	}
 	o.RetailRefunded = true

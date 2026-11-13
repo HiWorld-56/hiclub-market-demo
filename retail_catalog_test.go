@@ -11,6 +11,7 @@ import (
 func TestRetailSellableUsesRobotDirectoryAndPreservesListings(t *testing.T) {
 	a := appForTest(t)
 	// This robot supplies and sells: there is no exclusive supplier/reseller type.
+	a.connections = nil
 	a.cfg.Retail = a.cfg.Suppliers["a"]
 	called := 0
 	own := fixtureListing()

@@ -21,6 +21,8 @@ type CatalogItem struct {
 	Enabled   bool   `json:"enabled"`
 }
 type RetailOrder struct {
+	Settlement []byte `json:"settlement,omitempty"`
+
 	ID                 string `json:"id"`
 	Consumer           string `json:"consumer"`
 	RequestUUID        string `json:"requestUuid"`
@@ -170,8 +172,12 @@ func (a *App) checkout(ctx context.Context, consumer string, in Checkout) (*Reta
 	if e = validTarget(target, l.Fulfillment.GetType()); e != nil {
 		return nil, e
 	}
+	audit, e := a.retailAudit(ctx, consumer, l)
+	if e != nil {
+		return nil, e
+	}
 	if l.Stall.GetDid() == a.operator("retail").Stall {
-		o := &RetailOrder{ID: newID(), Consumer: consumer, RequestUUID: in.RequestUUID, ProductID: in.ProductID, Quantity: in.Quantity, UnitCents: cat.UnitCents, CreatedAt: time.Now().Unix()}
+		o := &RetailOrder{Settlement: encode(audit), ID: newID(), Consumer: consumer, RequestUUID: in.RequestUUID, ProductID: in.ProductID, Quantity: in.Quantity, UnitCents: cat.UnitCents, CreatedAt: time.Now().Unix()}
 		req := &pb.SubmitProductDeliveryReq{RequestUuid: proto.String(in.RequestUUID), Seller: proto.String(a.operator("retail").Stall), Source: &pb.TerminalOrderRef{SourceSystem: proto.String("hiclub-market-demo-retail"), OrderId: proto.String(o.ID)}, Item: &pb.ProductDeliveryInput{ProductId: proto.String(in.ProductID), Quantity: proto.Int64(in.Quantity)}, Target: target}
 		o.DeliverySubmission = encode(req)
 		if e = a.store.put("retail_orders", id, consumer, o); e != nil {
@@ -187,7 +193,7 @@ func (a *App) checkout(ctx context.Context, consumer string, in Checkout) (*Reta
 	if e != nil || !amount.IsPositive() {
 		return nil, errors.New("供货金额无效")
 	}
-	order := &RetailOrder{ID: newID(), Consumer: consumer, RequestUUID: in.RequestUUID, ProductID: in.ProductID, Quantity: in.Quantity, UnitCents: cat.UnitCents, CreatedAt: time.Now().Unix()}
+	order := &RetailOrder{Settlement: encode(audit), ID: newID(), Consumer: consumer, RequestUUID: in.RequestUUID, ProductID: in.ProductID, Quantity: in.Quantity, UnitCents: cat.UnitCents, CreatedAt: time.Now().Unix()}
 	sub := &pb.TerminalOrderSubmission{
 		RequestUuid: proto.String(in.RequestUUID), Reseller: proto.String(a.operator("retail").Stall),
 		Source: &pb.TerminalOrderRef{SourceSystem: proto.String("hiclub-market-demo-retail"), OrderId: proto.String(order.ID)},
@@ -206,7 +212,7 @@ func (a *App) submit(ctx context.Context, id string, o *RetailOrder) (*RetailOrd
 	if o.RetailRefunded {
 		return nil, errors.New("零售单已退款，不能再次采购")
 	}
-	if e := a.store.fiat("retail", o.ID, "retail-receipt", o.UnitCents*o.Quantity); e != nil {
+	if e := a.retailFiat(o, "retail-receipt"); e != nil {
 		return nil, e
 	}
 	o.RetailPaid = true
@@ -398,7 +404,7 @@ func (a *App) finishRetailRefund(ctx context.Context, id string) error {
 		if !o.SubmissionRejected {
 			return errors.New("采购提交结果未知，请先恢复原请求")
 		}
-		if e = a.store.fiat("retail", o.ID, "retail-refund", o.UnitCents*o.Quantity); e != nil {
+		if e = a.retailFiat(o, "retail-refund"); e != nil {
 			return e
 		}
 		o.RetailRefunded = true
@@ -417,7 +423,7 @@ func (a *App) finishRetailRefund(ctx context.Context, id string) error {
 			return fmt.Errorf("采购单%s尚未完成退款或撤单", p.GetId())
 		}
 	}
-	if e = a.store.fiat("retail", o.ID, "retail-refund", o.UnitCents*o.Quantity); e != nil {
+	if e = a.retailFiat(o, "retail-refund"); e != nil {
 		return e
 	}
 	o.RetailRefunded = true

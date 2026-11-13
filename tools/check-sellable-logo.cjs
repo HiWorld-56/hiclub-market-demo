@@ -13,7 +13,8 @@ try{
  const ctx=await browser.newContext({viewport:{width:1440,height:1000}}),page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  async function rpc(method,data,key=''){
-  const res=await ctx.request.post(market+method,{data,headers:key?{Authorization:'Bearer '+key}:{}});
+  const headers=key?{'Grpc-Metadata-ApiKey':key}:{};
+  const res=method==='base/list_coins'?await ctx.request.get(market+method,{headers}):await ctx.request.post(market+method,{data,headers});
   const out=await res.json();if(out.code!==0)throw Error(method+': '+out.message);return out.data;
  }
  async function manager(route,data){

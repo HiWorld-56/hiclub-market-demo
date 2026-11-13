@@ -28,6 +28,8 @@ type RetailOrder struct {
 	Quantity           int64  `json:"quantity"`
 	UnitCents          int64  `json:"unitCents"`
 	CreatedAt          int64  `json:"createdAt"`
+	DeliverySubmission []byte `json:"deliverySubmission,omitempty"`
+	Delivery           []byte `json:"delivery,omitempty"`
 	Submission         []byte `json:"submission"`
 	Group              []byte `json:"group,omitempty"`
 	RetailPaid         bool   `json:"retailPaid"`
@@ -44,30 +46,48 @@ type Checkout struct {
 }
 
 func (a *App) catalog(ctx context.Context) ([]any, error) { return a.catalogPage(ctx, 100, 0) }
+
+// 市场目录决定销售范围；本地只存零售覆盖项，不再作为可见商品白名单。
+func (a *App) sellingListing(ctx context.Context, id string) (*pb.ProductListing, error) {
+	out := &pb.ProductListing{}
+	e := a.market.Call(ctx, a.operator("retail").APIKey, "product_market_directory/get_listing", &pb.GetProductListingReq{ProductId: proto.String(id), SellingStall: proto.String(a.operator("retail").Stall)}, out)
+	return out, e
+}
+func (a *App) retailPrice(l *pb.ProductListing) (CatalogItem, error) {
+	id := l.Product.GetId()
+	var c CatalogItem
+	e := a.store.get("catalog", id, &c)
+	if e == nil {
+		return c, nil
+	}
+	if !errors.Is(e, sql.ErrNoRows) {
+		return c, e
+	}
+	c = CatalogItem{ProductID: id, Enabled: true}
+	// 只沿用已标明的人民币参考价，不从代币换算，不猜汇率。
+	value, err := decimal.NewFromString(l.Product.GetInfo().GetPricing().GetCnyAmount())
+	scaled := value.Mul(decimal.NewFromInt(100))
+	if err == nil && scaled.IsPositive() && scaled.LessThanOrEqual(decimal.NewFromInt(100000000)) && scaled.Equal(scaled.Truncate(0)) {
+		c.UnitCents = scaled.IntPart()
+	}
+	return c, nil
+}
 func (a *App) catalogPage(ctx context.Context, limit, offset int) ([]any, error) {
-	raw, e := a.store.list("catalog", "retail", limit, offset)
-	if e != nil {
+	resp := &pb.ListProductListingsResp{}
+	if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_market_directory/list_stall_listings", &pb.ListProductsReq{Stall: proto.String(a.operator("retail").Stall), Pagination: &hi.Pagination{Page: proto.Int32(int32(offset/limit + 1)), Limit: proto.Int32(int32(limit))}}, resp); e != nil {
 		return nil, e
 	}
 	out := []any{}
-	for _, b := range raw {
-		var c CatalogItem
-		if e = json.Unmarshal(b, &c); e != nil {
-			return nil, e
-		}
-		if !c.Enabled {
-			continue
-		}
-		l, e := a.listing(ctx, a.operator("retail").APIKey, c.ProductID)
+	for _, l := range resp.List {
+		c, e := a.retailPrice(l)
 		if e != nil {
-			out = append(out, map[string]any{"productId": c.ProductID, "unitCents": c.UnitCents, "unavailable": true})
-			continue
+			return nil, e
 		}
 		public := proto.Clone(l).(*pb.ProductListing)
 		if public.Product != nil && public.Product.Info != nil {
 			public.Product.Info.Pricing = nil
 		}
-		out = append(out, map[string]any{"listing": wire(public), "unitCents": c.UnitCents})
+		out = append(out, map[string]any{"listing": wire(public), "unitCents": c.UnitCents, "checkoutEnabled": c.Enabled && c.UnitCents > 0 && l.GetPurchasable()})
 	}
 	return out, nil
 }
@@ -75,20 +95,7 @@ func (a *App) setCatalog(ctx context.Context, c CatalogItem) error {
 	if c.UnitCents < 1 || c.UnitCents > 100000000 {
 		return errors.New("零售价须在0.01至1000000元之间")
 	}
-	list := &pb.ListProductDistributionResp{}
-	if e := a.market.Call(ctx, a.operator("retail").APIKey, "product_distribution/list", &pb.ProductStallQuery{Stall: proto.String(a.operator("retail").Stall), Pagination: &hi.Pagination{Page: proto.Int32(1), Limit: proto.Int32(100)}}, list); e != nil {
-		return e
-	}
-	found := false
-	for _, v := range list.List {
-		if v.GetActive() && v.Product.GetId() == c.ProductID && v.Reseller.GetDid() == a.operator("retail").Stall {
-			found = true
-		}
-	}
-	if !found {
-		return errors.New("请先用零售店绑定的承销机器人加盟该商品")
-	}
-	if _, e := a.listing(ctx, a.operator("retail").APIKey, c.ProductID); e != nil {
+	if _, e := a.sellingListing(ctx, c.ProductID); e != nil {
 		return e
 	}
 	return a.store.put("catalog", c.ProductID, "retail", c)
@@ -122,7 +129,13 @@ func (a *App) checkout(ctx context.Context, consumer string, in Checkout) (*Reta
 	var old RetailOrder
 	if e := a.store.get("retail_orders", id, &old); e == nil {
 		var sub pb.TerminalOrderSubmission
-		if e = decode(old.Submission, &sub); e != nil {
+		if len(old.DeliverySubmission) > 0 {
+			var d pb.SubmitProductDeliveryReq
+			if e = decode(old.DeliverySubmission, &d); e != nil {
+				return nil, e
+			}
+			sub.Target = d.Target
+		} else if e = decode(old.Submission, &sub); e != nil {
 			return nil, e
 		}
 		target := &pb.ProductDeliveryTarget{}
@@ -136,16 +149,16 @@ func (a *App) checkout(ctx context.Context, consumer string, in Checkout) (*Reta
 	} else if !errors.Is(e, sql.ErrNoRows) {
 		return nil, e
 	}
-	var cat CatalogItem
-	if e := a.store.get("catalog", in.ProductID, &cat); e != nil {
-		return nil, errors.New("商品未在本店出售")
-	}
-	if !cat.Enabled {
-		return nil, errors.New("商品已停止零售")
-	}
-	l, e := a.listing(ctx, a.operator("retail").APIKey, in.ProductID)
+	l, e := a.sellingListing(ctx, in.ProductID)
 	if e != nil {
 		return nil, e
+	}
+	cat, e := a.retailPrice(l)
+	if e != nil {
+		return nil, e
+	}
+	if !cat.Enabled || cat.UnitCents <= 0 {
+		return nil, errors.New("商品尚未开放在线下单或未设置人民币零售价")
 	}
 	if !l.GetPurchasable() || l.AvailableQuantity == nil || l.GetAvailableQuantity() < in.Quantity {
 		return nil, errors.New("市场可售数量不足或商品不可采购")
@@ -156,6 +169,15 @@ func (a *App) checkout(ctx context.Context, consumer string, in Checkout) (*Reta
 	}
 	if e = validTarget(target, l.Fulfillment.GetType()); e != nil {
 		return nil, e
+	}
+	if l.Stall.GetDid() == a.operator("retail").Stall {
+		o := &RetailOrder{ID: newID(), Consumer: consumer, RequestUUID: in.RequestUUID, ProductID: in.ProductID, Quantity: in.Quantity, UnitCents: cat.UnitCents, CreatedAt: time.Now().Unix()}
+		req := &pb.SubmitProductDeliveryReq{RequestUuid: proto.String(in.RequestUUID), Seller: proto.String(a.operator("retail").Stall), Source: &pb.TerminalOrderRef{SourceSystem: proto.String("hiclub-market-demo-retail"), OrderId: proto.String(o.ID)}, Item: &pb.ProductDeliveryInput{ProductId: proto.String(in.ProductID), Quantity: proto.Int64(in.Quantity)}, Target: target}
+		o.DeliverySubmission = encode(req)
+		if e = a.store.put("retail_orders", id, consumer, o); e != nil {
+			return nil, e
+		}
+		return a.submit(ctx, id, o)
 	}
 	unit := l.Product.GetInfo().GetPricing().GetDigital()
 	if unit == nil || unit.Coin == nil {
@@ -191,8 +213,11 @@ func (a *App) submit(ctx context.Context, id string, o *RetailOrder) (*RetailOrd
 	if e := a.store.put("retail_orders", id, o.Consumer, o); e != nil {
 		return nil, e
 	}
-	if len(o.Group) != 0 {
+	if len(o.Group) != 0 || len(o.Delivery) != 0 {
 		return o, nil
+	}
+	if len(o.DeliverySubmission) > 0 {
+		return a.submitDelivery(ctx, id, o)
 	}
 	var in pb.TerminalOrderSubmission
 	if e := decode(o.Submission, &in); e != nil {
@@ -224,10 +249,27 @@ func (a *App) submit(ctx context.Context, id string, o *RetailOrder) (*RetailOrd
 func (a *App) retailView(ctx context.Context, o RetailOrder, operator bool) (map[string]any, error) {
 	result := map[string]any{"id": o.ID, "productId": o.ProductID, "quantity": o.Quantity, "unitCents": o.UnitCents, "totalCents": o.UnitCents * o.Quantity, "createdAt": o.CreatedAt, "retailPaid": o.RetailPaid, "retailRefunded": o.RetailRefunded, "refundRequested": o.RefundRequested}
 	if o.LastError != "" {
-		result["problem"] = "采购提交未完成，店家正在处理"
+		result["problem"] = "订单提交未完成，店家正在处理"
 		if operator {
 			result["problem"] = o.LastError
 		}
+	}
+	if len(o.Delivery) > 0 {
+		var ref pb.ProductDeliveryOrder
+		if e := decode(o.Delivery, &ref); e != nil {
+			return nil, e
+		}
+		current, e := a.getDelivery(ctx, a.operator("retail").APIKey, ref.GetId())
+		if e != nil {
+			return nil, e
+		}
+		if operator {
+			result["deliveries"] = []any{wire(current)}
+		} else {
+			result["deliveries"] = []any{map[string]any{"status": current.GetStatus().String(), "fulfillment": wire(current.Fulfillment), "name": current.Line.GetProduct().GetInfo().GetName(), "images": current.Line.GetProduct().GetInfo().Images}}
+		}
+		result["purchases"] = []any{}
+		return result, nil
 	}
 	if len(o.Group) == 0 {
 		result["purchases"] = []any{}
@@ -279,6 +321,9 @@ func (a *App) requestRetailRefund(ctx context.Context, id, consumer string) (*Re
 	key, o, e := a.findRetail(id, consumer)
 	if e != nil {
 		return nil, e
+	}
+	if len(o.DeliverySubmission) > 0 {
+		return a.requestDeliveryRefund(ctx, key, o)
 	}
 	// 先核对全部原采购单。已交付或付款未知时不能登记成“已申请退款”。
 	if len(o.Group) > 0 {
@@ -345,6 +390,9 @@ func (a *App) finishRetailRefund(ctx context.Context, id string) error {
 	}
 	if !o.RefundRequested {
 		return errors.New("消费者未申请退款")
+	}
+	if len(o.DeliverySubmission) > 0 {
+		return a.finishDeliveryRefund(ctx, key, o)
 	}
 	if len(o.Group) == 0 {
 		if !o.SubmissionRejected {

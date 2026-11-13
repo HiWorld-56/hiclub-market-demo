@@ -69,7 +69,8 @@ let browser;
  const stockAfter=await rpc(mc,'product_inventory/get',{id:old.products.digital});assert.equal(stockAfter.stock.available,state.stockBefore.available);assert.equal(stockAfter.stock.allocated||'0',state.stockBefore.allocated||'0');
  await consumer.getByRole('button',{name:'我的订单',exact:true}).click();await consumer.screenshot({path:path.join(dir,'consumer-refunded-mobile.png'),fullPage:true});
  await manager.goto(root+'/?workspace=supply');await manager.getByRole('button',{name:'模拟法币账',exact:true}).click();
- await manager.getByRole('columnheader',{name:'销售摊位',exact:true}).waitFor().catch(async e=>{await manager.screenshot({path:path.join(dir,'ledger-failure.png'),fullPage:true});console.log('ledger DOM', (await manager.locator('body').innerText()).slice(0,1800));console.log('page errors',JSON.stringify(errors));throw e});await manager.screenshot({path:path.join(dir,'supplier-audit.png'),fullPage:true});
+ await manager.locator('th').filter({hasText:'销售摊位'}).waitFor().catch(async e=>{await manager.screenshot({path:path.join(dir,'ledger-failure.png'),fullPage:true});console.log('ledger DOM', (await manager.locator('body').innerText()).slice(0,1800));console.log('page errors',JSON.stringify(errors));throw e});await manager.screenshot({path:path.join(dir,'supplier-audit.png'),fullPage:true});
+ const horizontal=manager.locator('.audit-scroll');await horizontal.evaluate(e=>{e.scrollLeft=e.scrollWidth});assert(await horizontal.evaluate(e=>e.scrollLeft>0));await manager.locator('th').filter({hasText:'时间'}).waitFor();await manager.screenshot({path:path.join(dir,'supplier-audit-right.png'),fullPage:true});
  assert.equal(await manager.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
  const claims=JSON.parse(Buffer.from(owner.token.token.split('.')[1],'base64url'));
  const wc=await browser.newContext({viewport:{width:1440,height:1000}}),page=await wc.newPage();page.on('pageerror',e=>errors.push(e.message));
@@ -88,7 +89,7 @@ let browser;
    const checkout=page.getByRole('dialog',{name:'直接购买',exact:true});
    await checkout.locator('.el-form-item').filter({hasText:'接收邮箱'}).locator('input').fill('audit-web@example.com');
    const pending=page.waitForResponse(r=>r.url().endsWith('/product_trade/buy')&&r.request().method()==='POST');
-   await checkout.getByRole('button',{name:'提交订单',exact:true}).click();
+   await checkout.getByRole('button',{name:'确认订单，去付款',exact:true}).click();
    const res=await pending,x=await res.json();assert.equal(x.code,0,x.message);assert.equal(res.request().postDataJSON().sellingStall,sales);
    state.direct[sales]=x.data.id;save();
   }else{await page.goto(web+'/#/products/orders?order='+state.direct[sales])}

@@ -67,15 +67,15 @@ function renderConnection(){
 async function connectionAction(a){
  if(a==='settings'){tab='settings';await refresh();return true}
  if(a==='back-business'){tab='products';await refresh();return true}
- if(!['load-robots','more-robots','save-connection'].includes(a))return false;
+ if(!['load-robots','more-robots','save-connection'].includes(a))return null;
  const f=document.querySelector('#connection-form'),v=Object.fromEntries(new FormData(f).entries());
+ if(a==='save-connection'&&!f.reportValidity())return false;
  document.querySelector('#connection-error').textContent='';
  if(a==='save-connection'){
-  if(!f.reportValidity())return true;
   await api(connectionBase()+'/connection',{apiKey:v.apiKey,stall:v.stall});
   f.reset();connectionRobots=[];tab='products';toast('连接配置已保存');return true
  }
- if(!f.elements.apiKey.checkValidity()){f.elements.apiKey.reportValidity();return true}
+ if(!f.elements.apiKey.checkValidity()){f.elements.apiKey.reportValidity();return false}
  const next=a==='more-robots'?connectionPage+1:1;
  const result=await api(connectionBase()+'/robots',{apiKey:v.apiKey,page:next});
  connectionPage=next;connectionHasMore=result.hasMore;
@@ -144,7 +144,8 @@ function uploadForm(batch=false){
 async function runAction(el){
  const a=el.dataset.action,id=el.dataset.id;
  if(portal&&await portal.action(el))return;
- if(await connectionAction(a))return;
+ const connectionResult=await connectionAction(a);
+ if(connectionResult!==null)return connectionResult;
  if(a==='close'){dlg.close();return}
  if(a==='logout'){await api('/logout',{role});login();return}
  if(a==='refresh'){await refresh();return}
@@ -199,7 +200,7 @@ document.addEventListener('click',async e=>{
  const t=e.target.closest('[data-tab]');if(t){tab=t.dataset.tab;page=1;await refresh();return}
  const b=e.target.closest('[data-action]');if(!b||b.disabled||busy)return;
  busy=true;b.disabled=true;let succeeded=false;
- try{await runAction(b);succeeded=true}catch(err){if(dlg.open)document.querySelector('#form-error').textContent=err.message;else if(document.querySelector('#connection-error'))document.querySelector('#connection-error').textContent=err.message;else toast(err.message)}
+ try{succeeded=await runAction(b)!==false}catch(err){if(dlg.open)document.querySelector('#form-error').textContent=err.message;else if(document.querySelector('#connection-error'))document.querySelector('#connection-error').textContent=err.message;else toast(err.message)}
  finally{busy=false;b.disabled=b.dataset.action==='more-robots'?!connectionHasMore:false}
  // refresh在操作锁释放后执行，保留用户当前滚动位置。
  if(succeeded&&!dlg.open&&!['close','detail','buy','upload','batch','restock','edit-detail','price','join','load-robots','more-robots','register-view','login-view','save-password'].includes(b.dataset.action))await refresh();

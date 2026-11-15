@@ -158,6 +158,11 @@ func (a *App) saveConnection(ctx context.Context, role string, in ConnectionInpu
 			}
 			return errors.New("已有零售商品或交易记录，不能更换摊位；可更新同一摊位的用户API Key")
 		}
+		if strings.HasPrefix(role, "supplier:") {
+			if e := a.unloadSupplierListings(ctx, role, current); e != nil {
+				return e
+			}
+		}
 	}
 	// Retain the original connection for that robot's product callbacks.
 	a.connectionMu.RLock()

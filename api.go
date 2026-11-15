@@ -470,6 +470,9 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			if e := body(r, &in); e != nil {
 				return e
 			}
+			a.jobMu.Lock()
+			defer a.jobMu.Unlock()
+			cfg = a.operator("supplier:" + provider)
 			p, e := a.ownedProduct(provider, in.ID)
 			if e != nil {
 				return e

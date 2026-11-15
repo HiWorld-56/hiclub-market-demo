@@ -33,6 +33,10 @@ func stallSwitchMarket(t *testing.T, a *App, blocked bool) {
 			if key != "supplier-key" || in.(*pb.ProductStallQuery).GetStall() != "c" {
 				t.Fatal("delivery guard used the new credential")
 			}
+		case "product_market/list_my_listings":
+			if key != "supplier-key" || in.(*pb.ListProductsReq).GetStall() != "c" {
+				t.Fatal("unloading used the new connection")
+			}
 		case "product_inventory/get":
 			if key != "supplier-key" {
 				t.Fatal("old product callback used new key")
@@ -188,7 +192,7 @@ func TestSupplierSwitchDirectDeliveryReviewBlocksAndKeyRotationAllowed(t *testin
 	}
 }
 
-func TestSupplierSwitchKeepsNewOrdersOnOriginalGoodsAndSettlement(t *testing.T) {
+func TestSupplierSwitchKeepsInFlightCallbacksOnOriginalStallAndSettlement(t *testing.T) {
 	for _, direct := range []bool{false, true} {
 		t.Run(map[bool]string{false: "purchase", true: "direct"}[direct], func(t *testing.T) {
 			a := appForTest(t)

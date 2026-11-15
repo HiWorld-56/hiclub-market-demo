@@ -198,11 +198,11 @@ async function runAction(el){
 document.addEventListener('click',async e=>{
  const t=e.target.closest('[data-tab]');if(t){tab=t.dataset.tab;page=1;await refresh();return}
  const b=e.target.closest('[data-action]');if(!b||b.disabled||busy)return;
- busy=true;b.disabled=true;
- try{await runAction(b)}catch(err){if(dlg.open)document.querySelector('#form-error').textContent=err.message;else if(document.querySelector('#connection-error'))document.querySelector('#connection-error').textContent=err.message;else toast(err.message)}
+ busy=true;b.disabled=true;let succeeded=false;
+ try{await runAction(b);succeeded=true}catch(err){if(dlg.open)document.querySelector('#form-error').textContent=err.message;else if(document.querySelector('#connection-error'))document.querySelector('#connection-error').textContent=err.message;else toast(err.message)}
  finally{busy=false;b.disabled=b.dataset.action==='more-robots'?!connectionHasMore:false}
  // refresh在操作锁释放后执行，保留用户当前滚动位置。
- if(!dlg.open&&!['close','detail','buy','upload','batch','restock','edit-detail','price','join','load-robots','more-robots','register-view','login-view','save-password'].includes(b.dataset.action))await refresh();
+ if(succeeded&&!dlg.open&&!['close','detail','buy','upload','batch','restock','edit-detail','price','join','load-robots','more-robots','register-view','login-view','save-password'].includes(b.dataset.action))await refresh();
 });
 document.addEventListener('submit',async e=>{
  e.preventDefault();

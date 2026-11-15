@@ -29,7 +29,10 @@ func (a *App) callbackDelivery(ctx context.Context, provider string, in *pb.Supp
 		if in.GetFulfillDelivery() == nil {
 			return nil, errors.New("尚未受理此履约订单")
 		}
-		cfg := a.operator("supplier:" + provider)
+		cfg, e := a.requestOperator(provider, in)
+		if e != nil {
+			return nil, e
+		}
 		current, e := a.getDelivery(ctx, cfg.APIKey, id)
 		if e != nil {
 			return nil, e
@@ -45,7 +48,7 @@ func (a *App) callbackDelivery(ctx context.Context, provider string, in *pb.Supp
 			return nil, e
 		}
 		result := &pb.ProductFulfillment{Status: pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_ACCEPTED.Enum(), Revision: proto.Int64(1), EventId: proto.String("accepted-" + id)}
-		j = SupplierJob{ID: id, Provider: provider, DeliveryOrder: encode(current), Result: encode(result), SupplyCents: p.SupplyCents * current.Line.GetQuantity()}
+		j = SupplierJob{ID: id, Provider: provider, Stall: current.Seller.GetDid(), DeliveryOrder: encode(current), Result: encode(result), SupplyCents: p.SupplyCents * current.Line.GetQuantity()}
 		if e = a.store.put("supplier_jobs", id, provider, j); e != nil {
 			return nil, e
 		}
@@ -54,7 +57,11 @@ func (a *App) callbackDelivery(ctx context.Context, provider string, in *pb.Supp
 		return nil, e
 	}
 	if in.GetGetDelivery() != nil {
-		current, e := a.getDelivery(ctx, a.operator("supplier:"+provider).APIKey, id)
+		cfg, e := a.jobOperator(&j)
+		if e != nil {
+			return nil, e
+		}
+		current, e := a.getDelivery(ctx, cfg.APIKey, id)
 		if e != nil {
 			return nil, e
 		}
@@ -71,11 +78,15 @@ func (a *App) callbackDelivery(ctx context.Context, provider string, in *pb.Supp
 	return &pb.SupplierResponse{RequestId: in.RequestId, Result: &pb.SupplierResponse_Fulfillment{Fulfillment: &pb.ProductFulfillmentReport{OrderId: proto.String(id), Fulfillment: result}}}, nil
 }
 func (a *App) deliverOwn(ctx context.Context, j *SupplierJob, action string, in *DeliveryInput) error {
-	current, e := a.getDelivery(ctx, a.operator("supplier:"+j.Provider).APIKey, j.ID)
+	cfg, e := a.jobOperator(j)
 	if e != nil {
 		return e
 	}
-	if current.Seller.GetDid() != a.operator("supplier:"+j.Provider).Stall {
+	current, e := a.getDelivery(ctx, cfg.APIKey, j.ID)
+	if e != nil {
+		return e
+	}
+	if current.Seller.GetDid() != cfg.Stall {
 		return errors.New("不是本摊位履约订单")
 	}
 	if action == "retry" {

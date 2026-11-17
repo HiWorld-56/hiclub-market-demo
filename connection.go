@@ -70,7 +70,7 @@ func (a *App) loadConnections() error {
 	a.connectionMu.Lock()
 	a.connections = loaded
 	a.connectionMu.Unlock()
-	return nil
+	return a.migrateSupplierStalls()
 }
 func (a *App) connectionView(role string) map[string]any {
 	op := a.operator(role)
@@ -97,13 +97,9 @@ func (a *App) ownedRobots(ctx context.Context, key string, ids []string, page in
 	return out, nil
 }
 func (a *App) hasConnectionHistory(role string) (bool, error) {
-	checks := [][2]string{}
-	if role == "retail" {
-		checks = [][2]string{{"catalog", "retail"}, {"retail_orders", ""}, {"fiat_entries", "retail"}}
-	} else {
-		provider := strings.TrimPrefix(role, "supplier:")
-		checks = [][2]string{{"products", provider}, {"supplier_jobs", provider}, {"operations", provider}, {"fiat_entries", role}}
-	}
+	// Retail connection changes retain the existing guard; this supply-side
+	// change does not migrate the consumer storefront/order model.
+	checks := [][2]string{{"catalog", "retail"}, {"retail_orders", ""}, {"fiat_entries", "retail"}}
 	for _, v := range checks {
 		query := "SELECT EXISTS(SELECT 1 FROM " + table(v[0])
 		args := []any{}
@@ -126,6 +122,8 @@ func (a *App) saveConnection(ctx context.Context, role string, in ConnectionInpu
 	if _, ok := a.baseOperator(role); !ok {
 		return errors.New("经营角色不存在")
 	}
+	a.jobMu.Lock()
+	defer a.jobMu.Unlock()
 	current := a.operator(role)
 	key := strings.TrimSpace(in.APIKey)
 	if key == "" {
@@ -149,15 +147,30 @@ func (a *App) saveConnection(ctx context.Context, role string, in ConnectionInpu
 	if entity == nil {
 		return errors.New("机器人不存在、不属于本人或不是硬件机器人")
 	}
-	a.jobMu.Lock()
-	defer a.jobMu.Unlock()
 	if current.Stall != in.Stall {
-		used, e := a.hasConnectionHistory(role)
+		allowed, e := a.canSwitchConnection(ctx, role, current)
 		if e != nil {
 			return e
 		}
-		if used {
-			return errors.New("已有商品或交易记录，不能更换摊位；可更新同一摊位的用户API Key")
+		if !allowed {
+			if strings.HasPrefix(role, "supplier:") {
+				return errors.New("原机器人存在未完成订单，不能更换；可更新同一机器人的用户API Key")
+			}
+			return errors.New("已有零售商品或交易记录，不能更换摊位；可更新同一摊位的用户API Key")
+		}
+		if strings.HasPrefix(role, "supplier:") {
+			if e := a.unloadSupplierListings(ctx, role, current); e != nil {
+				return e
+			}
+		}
+	}
+	// Retain the original connection for that robot's product callbacks.
+	a.connectionMu.RLock()
+	previous, hasPrevious := a.connections[role]
+	a.connectionMu.RUnlock()
+	if hasPrevious && previous.Stall.GetDid() != in.Stall {
+		if e := a.store.put("connections", role+":"+previous.Stall.GetDid(), role, previous); e != nil {
+			return e
 		}
 	}
 	c := MarketConnection{Role: role, APIKey: key, Stall: proto.Clone(entity).(*hi.Entity)}

@@ -122,12 +122,7 @@ func TestConnectionHistoryFollowsStallAndKeyCanRotate(t *testing.T) {
 	if e := a.saveConnection(context.Background(), "retail", ConnectionInput{connectionTestKey, "b"}); e != nil {
 		t.Fatal("same stall key rotation blocked", e)
 	}
-	if e := a.store.put("operations", "upload:a:unknown", "a", Operation{}); e != nil {
-		t.Fatal(e)
-	}
-	if e := a.saveConnection(context.Background(), "supplier:a", ConnectionInput{connectionTestKey, "b"}); e == nil {
-		t.Fatal("unknown upload moved to a different stall")
-	}
+	// Even an unfinished order does not prevent updating the same robot's key.
 	if e := a.saveConnection(context.Background(), "supplier:a", ConnectionInput{connectionTestKey, "c"}); e != nil {
 		t.Fatal(e)
 	}

@@ -16,6 +16,7 @@ import (
 )
 
 type SupplierProduct struct {
+	Stall       string `json:"stall"` // Pure ownership reference; authoritative Entity stays in the inventory/order snapshot.
 	ID          string `json:"id"`
 	Provider    string `json:"provider"`
 	Detail      []byte `json:"detail"`
@@ -36,6 +37,7 @@ type Operation struct {
 	Metadata []UploadItem `json:"metadata"`
 }
 type SupplierJob struct {
+	Stall         string `json:"stall"` // Indexed locator derived from the original typed order.
 	ID            string `json:"id"`
 	Provider      string `json:"provider"`
 	DeliveryOrder []byte `json:"deliveryOrder,omitempty"`
@@ -49,6 +51,8 @@ type SupplierJob struct {
 }
 
 func (a *App) upload(ctx context.Context, provider string, in UploadInput) ([]any, error) {
+	a.jobMu.Lock()
+	defer a.jobMu.Unlock()
 	cfg := a.operator("supplier:" + provider)
 	if !validUUID(in.RequestUUID) || len(in.Products) < 1 || len(in.Products) > 100 {
 		return nil, errors.New("一次上传1至100件，请提供固定UUID")
@@ -118,7 +122,7 @@ func (a *App) upload(ctx context.Context, provider string, in UploadInput) ([]an
 		}
 		d.ProductId = proto.String(pid)
 		d.UpdatedAt = proto.Int64(time.Now().Unix())
-		p := SupplierProduct{pid, provider, encode(d), op.Metadata[i].SupplyCents}
+		p := SupplierProduct{ID: pid, Provider: provider, Detail: encode(d), SupplyCents: op.Metadata[i].SupplyCents, Stall: item.Stall.GetDid()}
 		var existing SupplierProduct
 		if e := a.store.get("products", pid, &existing); e != nil {
 			if !errors.Is(e, sql.ErrNoRows) {
@@ -152,7 +156,10 @@ func (a *App) supplierDetail(provider, id string) (*pb.ProductDetail, error) {
 	return d, e
 }
 func (a *App) callback(ctx context.Context, provider string, in *pb.SupplierRequest) (*pb.SupplierResponse, error) {
-	cfg := a.operator("supplier:" + provider)
+	cfg, err := a.requestOperator(provider, in)
+	if err != nil {
+		return nil, err
+	}
 	if in.GetFulfillDelivery() != nil || in.GetGetDelivery() != nil {
 		return a.callbackDelivery(ctx, provider, in)
 	}
@@ -180,7 +187,7 @@ func (a *App) callback(ctx context.Context, provider string, in *pb.SupplierRequ
 		return nil, errors.New("不支持的履约操作")
 	}
 	var job SupplierJob
-	err := a.store.get("supplier_jobs", id, &job)
+	err = a.store.get("supplier_jobs", id, &job)
 	if err == nil {
 		if job.Provider != provider {
 			return nil, errors.New("订单供应链不匹配")
@@ -223,7 +230,7 @@ func (a *App) callback(ctx context.Context, provider string, in *pb.SupplierRequ
 		return nil, errors.New("履约请求与市场原单不一致")
 	}
 	r := &pb.ProductFulfillment{Status: pb.ProductFulfillmentStatus_PRODUCT_FULFILLMENT_STATUS_ACCEPTED.Enum(), EventId: proto.String("demo-accepted-" + id), Revision: proto.Int64(1)}
-	job = SupplierJob{ID: id, Provider: provider, Order: encode(o), Result: encode(r), SupplyCents: p.SupplyCents * o.Line.GetQuantity()}
+	job = SupplierJob{ID: id, Provider: provider, Stall: o.Supplier.GetDid(), Order: encode(o), Result: encode(r), SupplyCents: p.SupplyCents * o.Line.GetQuantity()}
 	if e = a.store.put("supplier_jobs", id, provider, job); e != nil {
 		return nil, e
 	}
@@ -253,7 +260,10 @@ func (a *App) deliverWithInput(ctx context.Context, provider, id, action string,
 	if len(j.DeliveryOrder) > 0 {
 		return a.deliverOwn(ctx, &j, action, in)
 	}
-	cfg := a.operator("supplier:" + provider)
+	cfg, e := a.jobOperator(&j)
+	if e != nil {
+		return e
+	}
 	o, e := a.getOrder(ctx, cfg.APIKey, id)
 	if e != nil {
 		return e
@@ -381,7 +391,11 @@ func (a *App) report(ctx context.Context, j *SupplierJob) error {
 			return e
 		}
 	}
-	e := a.market.Call(ctx, a.operator("supplier:"+j.Provider).APIKey, path, &pb.ProductFulfillmentReport{OrderId: proto.String(j.ID), Fulfillment: r}, out)
+	cfg, e := a.jobOperator(j)
+	if e != nil {
+		return e
+	}
+	e = a.market.Call(ctx, cfg.APIKey, path, &pb.ProductFulfillmentReport{OrderId: proto.String(j.ID), Fulfillment: r}, out)
 	j.LastError = ""
 	if e != nil {
 		j.LastError = e.Error()
@@ -392,7 +406,11 @@ func (a *App) report(ctx context.Context, j *SupplierJob) error {
 	return e
 }
 func (a *App) syncSupplierRefund(ctx context.Context, provider string, j *SupplierJob) (*pb.ProductPurchaseOrder, error) {
-	p, e := a.getOrder(ctx, a.operator("supplier:"+provider).APIKey, j.ID)
+	cfg, e := a.jobOperator(j)
+	if e != nil {
+		return nil, e
+	}
+	p, e := a.getOrder(ctx, cfg.APIKey, j.ID)
 	if e != nil {
 		return nil, e
 	}

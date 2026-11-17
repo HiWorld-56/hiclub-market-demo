@@ -1,15 +1,7 @@
 buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.11-20260709200747-435963d16310.1 h1:fXh8CsdNpjRr8R5vFdqtIxPt/Lno2IIJlYOdZBIZn0w=
 buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.11-20260709200747-435963d16310.1/go.mod h1:tvtbpgaVXZX4g6Pn+AnzFycuRK3MOz5HJfEGeEllXYM=
-github.com/HiWorld-56/hi-proto v1.5.53 h1:oZ29LWYN0KlKBTtqqT5u2kZ8YLff0X9Qn4QHeqAB6Dw=
-github.com/HiWorld-56/hi-proto v1.5.53/go.mod h1:s5uxokywBp8xwciuFzmQbadFZ0YRxFkmbzkCRgVn5cM=
-github.com/HiWorld-56/hi-proto v1.5.54-dev.2 h1:XcZNYr+J3jzQd4G6trohb77YK2kXs8DqGVPyLRDKwno=
-github.com/HiWorld-56/hi-proto v1.5.54-dev.2/go.mod h1:s5uxokywBp8xwciuFzmQbadFZ0YRxFkmbzkCRgVn5cM=
-github.com/HiWorld-56/hi-proto v1.5.54 h1:KQzuclAiOTMN5aKKMCHuPxTfWMR5nEYQySCPyeoJYjg=
-github.com/HiWorld-56/hi-proto v1.5.54/go.mod h1:s5uxokywBp8xwciuFzmQbadFZ0YRxFkmbzkCRgVn5cM=
-github.com/HiWorld-56/hi-proto v1.5.55-dev.1 h1:2ZINVv1Vy+iUGqWafOH+EDE1Xsp3QXx9YlurZGeyB08=
-github.com/HiWorld-56/hi-proto v1.5.55-dev.1/go.mod h1:s5uxokywBp8xwciuFzmQbadFZ0YRxFkmbzkCRgVn5cM=
-github.com/HiWorld-56/hi-proto v1.5.55 h1:Ngp9F7GyctC5i41MwcUXRvfBH5OK4e1mx+Pxa/zNhvI=
-github.com/HiWorld-56/hi-proto v1.5.55/go.mod h1:s5uxokywBp8xwciuFzmQbadFZ0YRxFkmbzkCRgVn5cM=
+github.com/HiWorld-56/hi-proto v1.5.56 h1:56+Ux+8Yc0iqzd3uWLTR5fGOKsEFr+3nKLkN4XeQbnQ=
+github.com/HiWorld-56/hi-proto v1.5.56/go.mod h1:s5uxokywBp8xwciuFzmQbadFZ0YRxFkmbzkCRgVn5cM=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
 github.com/go-logr/logr v1.4.3 h1:CjnDlHq8ikf6E492q6eKboGOC0T8CDaOvkHCIg8idEI=

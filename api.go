@@ -434,7 +434,7 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			}
 			send(w, out)
 		case "products":
-			raw, e := a.store.list("products", provider, 20, pageOffset(r))
+			raw, e := a.store.supplierRows("products", provider, cfg.Stall, 20, pageOffset(r))
 			if e != nil {
 				return e
 			}
@@ -470,9 +470,15 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 			if e := body(r, &in); e != nil {
 				return e
 			}
+			a.jobMu.Lock()
+			defer a.jobMu.Unlock()
+			cfg = a.operator("supplier:" + provider)
 			p, e := a.ownedProduct(provider, in.ID)
 			if e != nil {
 				return e
+			}
+			if p.Stall != cfg.Stall {
+				return errors.New("商品不属于当前供货机器人")
 			}
 			switch in.Action {
 			case "publish":
@@ -509,7 +515,7 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 				return errors.New("操作无效")
 			}
 		case "jobs":
-			raw, e := a.store.list("supplier_jobs", provider, 20, pageOffset(r))
+			raw, e := a.store.supplierRows("supplier_jobs", provider, cfg.Stall, 20, pageOffset(r))
 			if e != nil {
 				return e
 			}
@@ -520,7 +526,11 @@ func (a *App) serveAPI(w http.ResponseWriter, r *http.Request, path string) erro
 					return e
 				}
 				if len(j.DeliveryOrder) > 0 {
-					p, e := a.getDelivery(ctx, a.operator("supplier:"+provider).APIKey, j.ID)
+					jobCfg, e := a.jobOperator(&j)
+					if e != nil {
+						return e
+					}
+					p, e := a.getDelivery(ctx, jobCfg.APIKey, j.ID)
 					if e != nil {
 						out = append(out, map[string]any{"id": j.ID, "problem": e.Error()})
 						continue
